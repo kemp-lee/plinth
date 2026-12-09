@@ -1,0 +1,34 @@
+{
+  "name": "plinth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@plinth/physics && npm run build --workspace=@plinth/stage-runtime && npm run build --workspace=@plinth/studio",
+    "typecheck": "npm run typecheck --workspace=@plinth/physics && npm run typecheck --workspace=@plinth/stage-runtime && npm run typecheck --workspace=@plinth/studio",
+    "test:schema": "npm test --workspace=@plinth/stage-runtime",
+    "test:physics": "npm test --workspace=@plinth/physics",
+    "test": "npm run test:schema && npm run test:physics",
+    "dev": "npm run dev --workspace=@plinth/studio",
+    "bake": "node scripts/bake.mjs",
+    "check:copyright": "node scripts/check-copyright.mjs",
+    "check:budget": "node scripts/verify-stage-budget.mjs",
+    "check": "npm run typecheck && npm run build && npm run test && npm run check:budget && npm run check:copyright",
+    "test:e2e": "playwright test",
+    "check:all": "npm run check && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "typescript": "^5.8.2",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4"
+  }
+}

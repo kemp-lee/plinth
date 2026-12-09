@@ -1,0 +1,333 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "02-gallery-triptych",
+  "seriesIndex": 2,
+  "title": "Gallery Triptych",
+  "subtitle": "Cast-in-place concrete wall with three matte black glazed frames",
+  "kind": "framed-gallery",
+  "units": "meters",
+  "upAxis": "Z",
+  "handedness": "right",
+  "capabilities": {
+    "paperWeight": false,
+    "breeze": false,
+    "glassGlare": true,
+    "pointerDrag": false,
+    "pointerParallax": true,
+    "frontBackArtwork": false,
+    "batchUpload": true,
+    "stripSplit": false
+  },
+  "budget": {
+    "maxTransferBytes": 2500000,
+    "measuredBytes": 67959,
+    "assetBreakdown": {
+      "rig/model.json": 17374,
+      "assets/studio.webp": 12746,
+      "assets/room.webp": 10344,
+      "assets/irradiance.webp": 19470,
+      "assets/glaze-refl.webp": 1508
+    }
+  },
+  "assets": {
+    "rig": "rig/model.json",
+    "studioPlate": {
+      "path": "assets/studio.webp",
+      "width": 1920,
+      "height": 1080,
+      "colorSpace": "srgb"
+    },
+    "roomPlate": {
+      "path": "assets/room.webp",
+      "width": 1920,
+      "height": 1080,
+      "colorSpace": "srgb"
+    },
+    "irradiance": {
+      "path": "assets/irradiance.webp",
+      "width": 816,
+      "height": 376,
+      "colorSpace": "linear-sqrt",
+      "grid": [
+        3,
+        1
+      ],
+      "tileSize": [
+        256,
+        360
+      ],
+      "gutterPx": 8
+    },
+    "glazeReflection": {
+      "path": "assets/glaze-refl.webp",
+      "width": 1024,
+      "height": 512,
+      "colorSpace": "srgb"
+    }
+  },
+  "camera": {
+    "baseAspect": 1.7777778,
+    "heroFovDeg": 46.397,
+    "wideFovDeg": 63.655,
+    "position": [
+      0.0,
+      -2.55,
+      1.45
+    ],
+    "target": [
+      0.0,
+      0.0,
+      1.45
+    ],
+    "clipNear": 0.1,
+    "clipFar": 25.0,
+    "sensorFit": "HORIZONTAL",
+    "defaultPreset": "hero",
+    "presets": {
+      "wide": {
+        "label": "Wide",
+        "zoom": 0.78,
+        "pan": [
+          0.0,
+          0.0
+        ],
+        "plateSource": "room"
+      },
+      "hero": {
+        "label": "Hero",
+        "zoom": 1.0,
+        "pan": [
+          0.0,
+          0.0
+        ],
+        "plateSource": "studio",
+        "aspectOverrides": {
+          "4:5": {
+            "zoom": 1.28,
+            "pan": [
+              0.0,
+              0.0
+            ]
+          }
+        }
+      },
+      "detail": {
+        "label": "Detail",
+        "zoom": 1.48,
+        "pan": [
+          0.0,
+          0.0
+        ],
+        "plateSource": "studio"
+      }
+    },
+    "parallax": {
+      "maxShiftX_m": 0.18,
+      "maxShiftZ_m": 0.08,
+      "maxYawDeg": 4.5,
+      "maxPitchDeg": 2.5,
+      "dampingRatio": 0.92,
+      "naturalFreqHz": 4.2
+    }
+  },
+  "lighting": {
+    "mode": "static-irradiance",
+    "irradianceScale": 3.27029,
+    "viewTransform": "agx",
+    "exposureEV": 0.0,
+    "proxyLights": [
+      {
+        "id": "gallery-wash-left",
+        "direction": [
+          -0.33037,
+          -0.77874,
+          0.53332
+        ],
+        "weight": 0.4778
+      },
+      {
+        "id": "gallery-wash-right",
+        "direction": [
+          0.33037,
+          -0.77874,
+          0.53332
+        ],
+        "weight": 0.4497
+      },
+      {
+        "id": "gallery-fill",
+        "direction": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "weight": 0.0725
+      }
+    ]
+  },
+  "glazing": {
+    "ior": 1.52,
+    "defaultIntensity": 0.38,
+    "minIntensity": 0.0,
+    "maxIntensity": 0.85,
+    "recessDepthM": 0.016,
+    "frameDepthM": 0.028,
+    "parallaxGain": 0.45,
+    "tintLinear": [
+      0.97,
+      0.99,
+      0.985
+    ],
+    "blurSpread": 0.0
+  },
+  "paper": {
+    "defaultGsm": 240,
+    "minGsm": 120,
+    "maxGsm": 300,
+    "thicknessAtDefaultGsmM": 0.00028,
+    "caliperExponent": 1.0,
+    "albedoLinear": [
+      0.94,
+      0.935,
+      0.92
+    ],
+    "backfaceAlbedoLinear": [
+      0.9,
+      0.9,
+      0.88
+    ],
+    "rimAlbedoLinear": [
+      0.85,
+      0.85,
+      0.83
+    ],
+    "specBase": 0.001,
+    "specShadeScale": 0.003,
+    "specFresnelStrength": 0.02,
+    "specFresnelPower": 4.0
+  },
+  "physics": {
+    "solver": "rigid-parallax",
+    "dampingRatio": 0.92,
+    "naturalFreqHz": 4.2,
+    "sleepPosEps": 5e-05,
+    "sleepVelEps": 0.0002,
+    "settleDurationS": 0.25
+  },
+  "slots": [
+    {
+      "id": "frame-left",
+      "label": "Left Frame",
+      "face": "front",
+      "aspectRatio": 0.6746,
+      "physicalSizeM": [
+        0.456,
+        0.676
+      ],
+      "atlas": {
+        "group": "dedicated",
+        "tileSizePx": [
+          1536,
+          2160
+        ],
+        "gutterPx": 0
+      },
+      "uvMapping": {
+        "quadId": "frame-left",
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "paper-margin",
+      "defaultMargin": 0.08,
+      "defaultDemoPreset": {
+        "kind": "geo-poster",
+        "variant": 1,
+        "seed": 301
+      }
+    },
+    {
+      "id": "frame-center",
+      "label": "Center Frame",
+      "face": "front",
+      "aspectRatio": 0.6746,
+      "physicalSizeM": [
+        0.456,
+        0.676
+      ],
+      "atlas": {
+        "group": "dedicated",
+        "tileSizePx": [
+          1536,
+          2160
+        ],
+        "gutterPx": 0
+      },
+      "uvMapping": {
+        "quadId": "frame-center",
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "paper-margin",
+      "defaultMargin": 0.08,
+      "defaultDemoPreset": {
+        "kind": "color-chart",
+        "variant": 2,
+        "seed": 302
+      }
+    },
+    {
+      "id": "frame-right",
+      "label": "Right Frame",
+      "face": "front",
+      "aspectRatio": 0.6746,
+      "physicalSizeM": [
+        0.456,
+        0.676
+      ],
+      "atlas": {
+        "group": "dedicated",
+        "tileSizePx": [
+          1536,
+          2160
+        ],
+        "gutterPx": 0
+      },
+      "uvMapping": {
+        "quadId": "frame-right",
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "paper-margin",
+      "defaultMargin": 0.08,
+      "defaultDemoPreset": {
+        "kind": "swiss-grid",
+        "variant": 3,
+        "seed": 303
+      }
+    }
+  ],
+  "demoSequence": {
+    "durationS": 5.5,
+    "fps": 60,
+    "keyframes": [
+      {
+        "t": 0.0,
+        "shiftX": -0.85,
+        "shiftZ": -0.15
+      },
+      {
+        "t": 2.75,
+        "shiftX": 0.85,
+        "shiftZ": 0.2
+      },
+      {
+        "t": 5.5,
+        "shiftX": 0.0,
+        "shiftZ": 0.0
+      }
+    ]
+  },
+  "fallback2d": {
+    "mode": "homography-quads"
+  }
+}

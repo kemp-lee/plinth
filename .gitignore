@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+playwright-report/
+test-results/
+__pycache__/
+*.pyc
+*.blend1
+*.exr
+*.tmp
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db

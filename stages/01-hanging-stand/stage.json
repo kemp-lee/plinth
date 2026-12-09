@@ -1,0 +1,1043 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "01-hanging-stand",
+  "seriesIndex": 1,
+  "title": "Hanging Stand",
+  "subtitle": "Concrete gallery corner with matte black steel stand & 6-panel accordion sheet",
+  "kind": "folded-strip",
+  "units": "meters",
+  "upAxis": "Z",
+  "handedness": "right",
+  "capabilities": {
+    "paperWeight": true,
+    "breeze": true,
+    "glassGlare": false,
+    "pointerDrag": true,
+    "pointerParallax": false,
+    "frontBackArtwork": true,
+    "batchUpload": true,
+    "stripSplit": true
+  },
+  "budget": {
+    "maxTransferBytes": 2500000,
+    "measuredBytes": 302287,
+    "assetBreakdown": {
+      "rig/model.json": 79592,
+      "assets/studio.webp": 14110,
+      "assets/room.webp": 11308,
+      "assets/baked.webp": 161270,
+      "assets/unshadowed.webp": 3036,
+      "assets/receivers.webp": 7284,
+      "assets/edges.webp": 6724
+    }
+  },
+  "assets": {
+    "rig": "rig/model.json",
+    "studioPlate": {
+      "path": "assets/studio.webp",
+      "width": 1920,
+      "height": 1080,
+      "colorSpace": "srgb"
+    },
+    "roomPlate": {
+      "path": "assets/room.webp",
+      "width": 1920,
+      "height": 1080,
+      "colorSpace": "srgb"
+    },
+    "unshadowedPlate": {
+      "path": "assets/unshadowed.webp",
+      "width": 512,
+      "height": 256,
+      "colorSpace": "srgb"
+    },
+    "receiverAtlas": {
+      "path": "assets/receivers.webp",
+      "width": 1128,
+      "height": 320,
+      "colorSpace": "srgb",
+      "grid": [
+        3,
+        2
+      ],
+      "tileSize": [
+        360,
+        144
+      ],
+      "gutterPx": 8
+    },
+    "irradiance": {
+      "path": "assets/baked.webp",
+      "width": 768,
+      "height": 1536,
+      "colorSpace": "linear-sqrt",
+      "grid": [
+        3,
+        2
+      ],
+      "tileSize": [
+        256,
+        768
+      ],
+      "gutterPx": 0
+    },
+    "edgeAtlas": {
+      "path": "assets/edges.webp",
+      "width": 1056,
+      "height": 480,
+      "colorSpace": "srgb",
+      "grid": [
+        2,
+        2
+      ],
+      "tileSize": [
+        512,
+        224
+      ],
+      "gutterPx": 8
+    }
+  },
+  "camera": {
+    "baseAspect": 1.7777778,
+    "heroFovDeg": 43.603,
+    "wideFovDeg": 65.47,
+    "position": [
+      0.37,
+      -0.96,
+      0.42
+    ],
+    "target": [
+      0.008,
+      0.015,
+      0.185
+    ],
+    "clipNear": 0.05,
+    "clipFar": 25.0,
+    "sensorFit": "HORIZONTAL",
+    "defaultPreset": "hero",
+    "presets": {
+      "wide": {
+        "label": "Wide",
+        "zoom": 0.72,
+        "pan": [
+          0.0,
+          0.0
+        ],
+        "plateSource": "room"
+      },
+      "hero": {
+        "label": "Hero",
+        "zoom": 1.0,
+        "pan": [
+          0.0,
+          0.0
+        ],
+        "plateSource": "studio",
+        "aspectOverrides": {
+          "4:5": {
+            "zoom": 1.12,
+            "pan": [
+              0.0,
+              -0.02
+            ]
+          }
+        }
+      },
+      "detail": {
+        "label": "Detail",
+        "zoom": 1.55,
+        "pan": [
+          0.0,
+          0.04
+        ],
+        "plateSource": "studio"
+      }
+    }
+  },
+  "lighting": {
+    "mode": "pose-space",
+    "irradianceScale": 2.60304,
+    "viewTransform": "agx",
+    "exposureEV": 0.0,
+    "proxyLights": [
+      {
+        "id": "key-left",
+        "direction": [
+          -0.57638,
+          -0.41414,
+          0.70447
+        ],
+        "weight": 0.5079
+      },
+      {
+        "id": "fill-right",
+        "direction": [
+          0.61616,
+          -0.53967,
+          0.57367
+        ],
+        "weight": 0.2383
+      },
+      {
+        "id": "kicker-top",
+        "direction": [
+          0.07205,
+          0.15852,
+          0.98472
+        ],
+        "weight": 0.2538
+      }
+    ],
+    "poseSpace": {
+      "poseCount": 6,
+      "foldCount": 6,
+      "railSampleQs": [
+        0.0,
+        0.5,
+        1.0,
+        1.5,
+        2.0,
+        2.5,
+        3.0,
+        3.5,
+        4.0,
+        4.5,
+        5.0,
+        5.5,
+        6.0
+      ],
+      "zones": [
+        {
+          "rangeIndices": [
+            0,
+            5
+          ],
+          "blendRangeQ": [
+            0.5,
+            2.4
+          ]
+        },
+        {
+          "rangeIndices": [
+            2,
+            7
+          ],
+          "blendRangeQ": [
+            2.0,
+            3.8
+          ]
+        },
+        {
+          "rangeIndices": [
+            5,
+            10
+          ],
+          "blendRangeQ": [
+            3.6,
+            4.8
+          ]
+        },
+        {
+          "rangeIndices": [
+            7,
+            12
+          ],
+          "blendRangeQ": [
+            4.0,
+            5.2
+          ]
+        }
+      ],
+      "softmax": {
+        "minVarianceM2": 2.5e-08,
+        "relativeScale": 0.1
+      },
+      "visibility": {
+        "normalBiasM": 3.5e-05,
+        "minDistanceM": 4.5e-05,
+        "selfExcludeMarginQ": 0.018,
+        "ambientFloor": 0.035
+      },
+      "residualSheet": {
+        "expGain": 1.45,
+        "expMin": -0.55,
+        "expMax": 0.65,
+        "addGain": 0.032,
+        "minShade": 0.002
+      },
+      "residualReceiver": {
+        "expGain": 1.2,
+        "expMin": -0.5,
+        "expMax": 0.6,
+        "addGain": 0.055,
+        "maxOverFree": 1.05
+      },
+      "irradianceUvPadding": {
+        "frontRect": [
+          0.015625,
+          0.010417,
+          0.484375,
+          0.989583
+        ],
+        "backRect": [
+          0.515625,
+          0.010417,
+          0.984375,
+          0.989583
+        ]
+      }
+    }
+  },
+  "receiver": {
+    "cleanRect": [
+      0.3963542,
+      0.6833333,
+      0.1880208,
+      0.212963
+    ],
+    "activeRect": [
+      0.4109375,
+      0.7101852,
+      0.1588542,
+      0.1037037
+    ],
+    "bounds": [
+      -0.025,
+      0.057,
+      0.024,
+      0.0525
+    ],
+    "edgeAtlas": {
+      "strataCount": 30,
+      "nyquistStart": 0.23,
+      "nyquistEnd": 0.55,
+      "tilePx": [
+        512,
+        224
+      ],
+      "gutterPx": 8
+    }
+  },
+  "paper": {
+    "defaultGsm": 160,
+    "minGsm": 60,
+    "maxGsm": 300,
+    "thicknessAtDefaultGsmM": 0.0002,
+    "caliperExponent": 1.0,
+    "albedoLinear": [
+      0.92,
+      0.915,
+      0.895
+    ],
+    "backfaceAlbedoLinear": [
+      0.86,
+      0.855,
+      0.835
+    ],
+    "rimAlbedoLinear": [
+      0.82,
+      0.81,
+      0.785
+    ],
+    "specBase": 0.0015,
+    "specShadeScale": 0.0045,
+    "specFresnelStrength": 0.045,
+    "specFresnelPower": 4.0
+  },
+  "physics": {
+    "solver": "inextensible-chain",
+    "boundaryMode": "clamped-pinned",
+    "fixedSubstepS": 0.0083333333,
+    "gravityMps2": 9.81,
+    "sheetWidthM": 0.104,
+    "foldCount": 6,
+    "foldPitchM": 0.082,
+    "totalArcLengthM": 0.492,
+    "thicknessOffsetBias": {
+      "front": 0.25,
+      "back": -0.75
+    },
+    "nodesQ": [
+      0.14,
+      0.55,
+      1.0,
+      1.48,
+      2.0,
+      2.48,
+      3.0,
+      3.4,
+      3.74,
+      4.0,
+      4.25,
+      4.56,
+      4.84,
+      5.0,
+      5.24,
+      5.5,
+      5.76,
+      6.0
+    ],
+    "creaseQs": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0
+    ],
+    "clampEndQ": 0.14,
+    "flexZone": {
+      "startQ": 0.14,
+      "endQ": 3.85,
+      "creaseRadiusM": 0.0011,
+      "panelRadiusM": 0.012
+    },
+    "stiffness": {
+      "refGsm": 160,
+      "exponent": 2.6,
+      "rootNmPerRad": 0.032,
+      "creaseNmPerRad": 0.0018,
+      "panelNmMPerRad": 0.00026,
+      "rootDamping": 0.00048,
+      "creaseDamping": 4.5e-05,
+      "panelDamping": 0.00013,
+      "linearAirDrag": 2.8,
+      "maxAngularVelRadS": 14.0
+    },
+    "torsionXpbd": {
+      "mode": "clamped-envelope",
+      "inertia": 3.6e-06,
+      "stiffness": 0.027,
+      "damping": 0.00048,
+      "compliance": 2e-05,
+      "fadeInRange": [
+        0.14,
+        1.35
+      ],
+      "fadeOutRange": [
+        3.85,
+        0.92
+      ],
+      "gripTorqueScale": 0.016
+    },
+    "drag": {
+      "qRange": [
+        0.38,
+        5.65
+      ],
+      "springStiffness": 9.0,
+      "springDamping": 0.055,
+      "maxForceN": 0.25,
+      "maxDeltaY": [
+        -0.054,
+        0.025
+      ],
+      "maxDeltaZ": [
+        -0.021,
+        0.047
+      ],
+      "pxToMeterClamp": [
+        0.00042,
+        0.0011
+      ],
+      "screenAxes": [
+        [
+          0.84,
+          0.2
+        ],
+        [
+          0.0,
+          -1.0
+        ]
+      ]
+    },
+    "breeze": {
+      "defaultEnabled": false,
+      "amplitudeN": 0.0011,
+      "frequenciesRadS": [
+        1.83,
+        3.13
+      ],
+      "weights": [
+        0.65,
+        0.35
+      ],
+      "phaseRad": 0.7,
+      "attenuationLinkCount": 10
+    },
+    "contact": {
+      "floorClearanceM": 0.00022,
+      "offBedFloorM": 0.00011,
+      "reliefBiasM": 6e-06,
+      "selfClearanceM": 0.000225,
+      "regionRangeQ": [
+        3.65,
+        6.0
+      ],
+      "selfPairsQ": [
+        [
+          4.012,
+          4.992,
+          5.008,
+          5.988,
+          1
+        ],
+        [
+          5.008,
+          5.988,
+          4.012,
+          4.992,
+          -1
+        ]
+      ],
+      "minPairDeltaQ": 0.045,
+      "frictionMu": 0.34,
+      "triggerGapM": -3e-06,
+      "maxPushM": 0.0025,
+      "pushSlopM": 1.2e-05,
+      "maxIterations": 10,
+      "backtrackTriggerGapM": -7e-06,
+      "backtrackSteps": 8,
+      "wallPlaneY": null
+    },
+    "sleep": {
+      "angularVelEps": 0.0001,
+      "twistVelEps": 0.0001,
+      "cornerVelEps": 1e-05,
+      "positionDriftEpsM": 2e-06,
+      "settleDurationS": 0.35
+    }
+  },
+  "slots": [
+    {
+      "id": "front-1",
+      "label": "Front Panel 1",
+      "face": "front",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "front",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          0,
+          0
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          0,
+          1
+        ],
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "swiss-grid",
+        "variant": 1,
+        "seed": 101
+      }
+    },
+    {
+      "id": "front-2",
+      "label": "Front Panel 2",
+      "face": "front",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "front",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          1,
+          0
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          1,
+          2
+        ],
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "geo-poster",
+        "variant": 2,
+        "seed": 102
+      }
+    },
+    {
+      "id": "front-3",
+      "label": "Front Panel 3",
+      "face": "front",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "front",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          0,
+          1
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          2,
+          3
+        ],
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "color-chart",
+        "variant": 3,
+        "seed": 103
+      }
+    },
+    {
+      "id": "front-4",
+      "label": "Front Panel 4",
+      "face": "front",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "front",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          1,
+          1
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          3,
+          4
+        ],
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "swiss-grid",
+        "variant": 4,
+        "seed": 104
+      }
+    },
+    {
+      "id": "front-5",
+      "label": "Front Panel 5",
+      "face": "front",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "front",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          0,
+          2
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          4,
+          5
+        ],
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "geo-poster",
+        "variant": 5,
+        "seed": 105
+      }
+    },
+    {
+      "id": "front-6",
+      "label": "Front Panel 6",
+      "face": "front",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "front",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          1,
+          2
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          5,
+          6
+        ],
+        "flipU": false,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "color-chart",
+        "variant": 6,
+        "seed": 106
+      }
+    },
+    {
+      "id": "back-1",
+      "label": "Back Panel 1",
+      "face": "back",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "back",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          0,
+          0
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          0,
+          1
+        ],
+        "flipU": true,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "blank-stock",
+        "variant": 0,
+        "seed": 201
+      }
+    },
+    {
+      "id": "back-2",
+      "label": "Back Panel 2",
+      "face": "back",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "back",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          1,
+          0
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          1,
+          2
+        ],
+        "flipU": true,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "blank-stock",
+        "variant": 0,
+        "seed": 202
+      }
+    },
+    {
+      "id": "back-3",
+      "label": "Back Panel 3",
+      "face": "back",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "back",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          0,
+          1
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          2,
+          3
+        ],
+        "flipU": true,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "blank-stock",
+        "variant": 0,
+        "seed": 203
+      }
+    },
+    {
+      "id": "back-4",
+      "label": "Back Panel 4",
+      "face": "back",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "back",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          1,
+          1
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          3,
+          4
+        ],
+        "flipU": true,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "blank-stock",
+        "variant": 0,
+        "seed": 204
+      }
+    },
+    {
+      "id": "back-5",
+      "label": "Back Panel 5",
+      "face": "back",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "back",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          0,
+          2
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          4,
+          5
+        ],
+        "flipU": true,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "blank-stock",
+        "variant": 0,
+        "seed": 205
+      }
+    },
+    {
+      "id": "back-6",
+      "label": "Back Panel 6",
+      "face": "back",
+      "aspectRatio": 1.2683,
+      "physicalSizeM": [
+        0.104,
+        0.082
+      ],
+      "atlas": {
+        "group": "back",
+        "tileSizePx": [
+          1024,
+          808
+        ],
+        "gutterPx": 16,
+        "gridPos": [
+          1,
+          2
+        ],
+        "gridShape": [
+          2,
+          3
+        ]
+      },
+      "uvMapping": {
+        "qRange": [
+          5,
+          6
+        ],
+        "flipU": true,
+        "flipV": false
+      },
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
+      "defaultDemoPreset": {
+        "kind": "blank-stock",
+        "variant": 0,
+        "seed": 206
+      }
+    }
+  ],
+  "demoSequence": {
+    "durationS": 5.5,
+    "fps": 60,
+    "keyframes": [
+      {
+        "t": 0.0,
+        "action": "rest"
+      },
+      {
+        "t": 0.35,
+        "action": "grab",
+        "q": 2.4,
+        "across": 0.35
+      },
+      {
+        "t": 1.75,
+        "action": "target",
+        "dy": -0.04,
+        "dz": 0.024
+      },
+      {
+        "t": 2.55,
+        "action": "target",
+        "dy": -0.018,
+        "dz": 0.012
+      },
+      {
+        "t": 2.8,
+        "action": "release"
+      },
+      {
+        "t": 5.5,
+        "action": "settle"
+      }
+    ]
+  },
+  "fallback2d": {
+    "mode": "strip-quads"
+  }
+}

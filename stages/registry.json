@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0.0",
+  "stages": [
+    {
+      "id": "01-hanging-stand",
+      "seriesIndex": 1,
+      "title": "Hanging Stand",
+      "subtitle": "Concrete gallery corner with matte black steel stand & 6-panel accordion sheet",
+      "kind": "folded-strip",
+      "manifest": "01-hanging-stand/stage.json",
+      "status": "ready"
+    },
+    {
+      "id": "02-gallery-triptych",
+      "seriesIndex": 2,
+      "title": "Gallery Triptych",
+      "subtitle": "Cast-in-place concrete wall with three matte black glazed frames",
+      "kind": "framed-gallery",
+      "manifest": "02-gallery-triptych/stage.json",
+      "status": "ready"
+    },
+    {
+      "id": "03-softcover-zine",
+      "seriesIndex": 3,
+      "title": "Softcover Zine",
+      "subtitle": "Independent softcover publication resting on a cast concrete plinth",
+      "kind": "softcover-book",
+      "manifest": "03-softcover-zine/stage.json",
+      "status": "planned"
+    },
+    {
+      "id": "04-pinned-poster",
+      "seriesIndex": 4,
+      "title": "Pinned Poster",
+      "subtitle": "Rail-mounted architectural poster on a concrete wall with live cast shadow",
+      "kind": "pinned-poster",
+      "manifest": "04-pinned-poster/stage.json",
+      "status": "planned"
+    }
+  ]
+}
