@@ -21,7 +21,7 @@
     "bake": "node scripts/bake.mjs",
     "check:copyright": "node scripts/check-copyright.mjs",
     "check:budget": "node scripts/verify-stage-budget.mjs",
-    "check": "npm run typecheck && npm run build && npm run test && npm run check:budget && npm run check:copyright",
+    "check": "npm run build && npm run typecheck && npm run test && npm run check:budget && npm run check:copyright",
     "test:e2e": "playwright test",
     "check:all": "npm run check && npm run test:e2e"
   },
