@@ -280,14 +280,14 @@ export class PaperChainSolver {
       if (this.isCrease[i] !== 1) continue;
       const rel = wrapAngle(this.base[i]! - this.base[i - 1]!);
       if (Math.abs(rel) > 2.4) {
-        // Hairpin return fold (q=5): open gently (~38%) so tail lifts clear above the bed
-        this.unfoldBias[i] = -rel * 0.38;
+        // Hairpin return fold (q=5): fan open gently so panels 5 & 6 lift cleanly while q=6 stays anchored
+        this.unfoldBias[i] = -rel * 0.30;
       } else if (Math.abs(rel) > 1.2) {
-        // Stack knee fold (q=4): open ~42% upward/forward
-        this.unfoldBias[i] = -rel * 0.42;
+        // Stack knee fold (q=4): open upward/forward off the paper stack
+        this.unfoldBias[i] = -rel * 0.38;
       } else if (Math.abs(rel) > 0.18) {
         // Slightly relax upper hanging zigzag creases
-        this.unfoldBias[i] = -rel * 0.25;
+        this.unfoldBias[i] = -rel * 0.24;
       }
     }
 
@@ -1028,28 +1028,47 @@ export class PaperChainSolver {
       }
     }
 
-    // Gentle compliant lift assist while unfolded so lower panels float clearly above the stack
-    if (this._unfoldLevel > 1e-4 && this.config.boundaryMode !== "clamped-pinned") {
-      const qLift = Math.min(this.nodesQ[n]!, 4.75);
-      const [gi, gt] = this.locate(qLift);
-      const pLift = this.sample(qLift);
-      this.derivatives(gi, gt);
-      const liftY = this.restY[gi]! - 0.065 * this._unfoldLevel;
-      const liftZ = this.restZ[gi]! + 0.105 * this._unfoldLevel;
-      const kLift = 4.2 * this._unfoldLevel;
-      const dLift = 0.075 * this._unfoldLevel;
-      const maxLiftF = 0.22 * this._unfoldLevel;
-      const fy = clamp((liftY - pLift[0]) * kLift, -maxLiftF, maxLiftF);
-      const fz = clamp((liftZ - pLift[1]) * kLift, -maxLiftF, maxLiftF);
-      const liftTan = h * dLift + h * h * kLift;
-      for (let j = 0; j < n; j++) {
-        b[j] = b[j]! + h * (this.jy[j]! * fy + this.jz[j]! * fz);
-        const rowJ = j * n;
-        for (let kk = 0; kk < n; kk++) {
-          A[rowJ + kk] =
-            A[rowJ + kk]! +
-            liftTan * (this.jy[j]! * this.jy[kk]! + this.jz[j]! * this.jz[kk]!);
+    // Gentle compliant lift assist while unfolded.
+    // In clamped-pinned mode, lift creases q=4 and q=5 upward/forward so panels 4–6
+    // fan smoothly off the paper block while the lower seam q=6 remains physically anchored.
+    if (this._unfoldLevel > 1e-4) {
+      const level = this._unfoldLevel;
+      const applyLift = (
+        qTarget: number,
+        dyOffset: number,
+        dzOffset: number,
+        kBase: number,
+        dBase: number,
+        maxBase: number,
+      ) => {
+        const qClamped = Math.min(this.nodesQ[n]!, qTarget);
+        const [gi, gt] = this.locate(qClamped);
+        const pLift = this.sample(qClamped);
+        this.derivatives(gi, gt);
+        const baseY = lerp(this.restY[gi]!, this.restY[gi + 1]!, gt);
+        const baseZ = lerp(this.restZ[gi]!, this.restZ[gi + 1]!, gt);
+        const kLift = kBase * level;
+        const dLift = dBase * level;
+        const maxLiftF = maxBase * level;
+        const fy = clamp((baseY + dyOffset * level - pLift[0]) * kLift, -maxLiftF, maxLiftF);
+        const fz = clamp((baseZ + dzOffset * level - pLift[1]) * kLift, -maxLiftF, maxLiftF);
+        const liftTan = h * dLift + h * h * kLift;
+        for (let j = 0; j < n; j++) {
+          b[j] = b[j]! + h * (this.jy[j]! * fy + this.jz[j]! * fz);
+          const rowJ = j * n;
+          for (let kk = 0; kk < n; kk++) {
+            A[rowJ + kk] =
+              A[rowJ + kk]! +
+              liftTan * (this.jy[j]! * this.jy[kk]! + this.jz[j]! * this.jz[kk]!);
+          }
         }
+      };
+
+      if (this.config.boundaryMode === "clamped-pinned") {
+        applyLift(4.0, -0.044, 0.074, 5.8, 0.095, 0.30);
+        applyLift(5.0, -0.028, 0.052, 4.2, 0.082, 0.24);
+      } else {
+        applyLift(4.75, -0.065, 0.105, 4.2, 0.075, 0.22);
       }
     }
 

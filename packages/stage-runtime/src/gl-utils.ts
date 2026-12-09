@@ -86,7 +86,7 @@ export function getMaxAnisotropy(gl: WebGL2RenderingContext): {
 } {
   const ext = gl.getExtension("EXT_texture_filter_anisotropic");
   if (!ext) return { ext: null, max: 1 };
-  const max = Math.min(8, Number(gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1);
+  const max = Math.min(16, Number(gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1);
   return { ext, max };
 }
 

@@ -20,15 +20,17 @@
   },
   "budget": {
     "maxTransferBytes": 2500000,
-    "measuredBytes": 302287,
+    "measuredBytes": 598760,
     "assetBreakdown": {
-      "rig/model.json": 79592,
-      "assets/studio.webp": 14110,
-      "assets/room.webp": 11308,
-      "assets/baked.webp": 161270,
-      "assets/unshadowed.webp": 3036,
-      "assets/receivers.webp": 7284,
-      "assets/edges.webp": 6724
+      "rig/model.json": 79541,
+      "assets/studio.webp": 37950,
+      "assets/room.webp": 24554,
+      "assets/baked.webp": 218900,
+      "assets/unshadowed.webp": 3892,
+      "assets/receivers.webp": 9244,
+      "assets/edges.webp": 16130,
+      "assets/artwork/panel-courtyard.webp": 105780,
+      "assets/artwork/panel-stone.webp": 83590
     }
   },
   "assets": {
@@ -156,7 +158,7 @@
   },
   "lighting": {
     "mode": "pose-space",
-    "irradianceScale": 2.60304,
+    "irradianceScale": 2.62433,
     "viewTransform": "agx",
     "exposureEV": 0.0,
     "proxyLights": [
@@ -346,7 +348,7 @@
   },
   "physics": {
     "solver": "inextensible-chain",
-    "boundaryMode": "clamped-free",
+    "boundaryMode": "clamped-pinned",
     "fixedSubstepS": 0.0083333333,
     "gravityMps2": 9.81,
     "sheetWidthM": 0.104,
@@ -387,7 +389,7 @@
     "clampEndQ": 0.14,
     "flexZone": {
       "startQ": 0.14,
-      "endQ": 5.92,
+      "endQ": 5.95,
       "creaseRadiusM": 0.0011,
       "panelRadiusM": 0.012
     },
@@ -422,18 +424,18 @@
     "drag": {
       "qRange": [
         0.35,
-        5.95
+        5.85
       ],
       "springStiffness": 11.5,
       "springDamping": 0.08,
       "maxForceN": 0.42,
       "maxDeltaY": [
-        -0.14,
-        0.11
+        -0.11,
+        0.08
       ],
       "maxDeltaZ": [
-        -0.045,
-        0.16
+        -0.04,
+        0.13
       ],
       "pxToMeterClamp": [
         0.00042,
@@ -628,7 +630,8 @@
       "defaultDemoPreset": {
         "kind": "color-chart",
         "variant": 3,
-        "seed": 103
+        "seed": 103,
+        "imagePath": "assets/artwork/panel-courtyard.webp"
       }
     },
     {
@@ -710,7 +713,8 @@
       "defaultDemoPreset": {
         "kind": "geo-poster",
         "variant": 5,
-        "seed": 105
+        "seed": 105,
+        "imagePath": "assets/artwork/panel-stone.webp"
       }
     },
     {

@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 
 from blender.core.atlas import (
+    add_micro_grain,
     bilinear_resize,
     calibrate_irradiance_scale,
     encode_irradiance_sqrt,
@@ -372,7 +373,7 @@ def _physics_config_dict() -> dict:
         "clampEndQ": 0.14,
         "flexZone": {
             "startQ": 0.14,
-            "endQ": 3.85,
+            "endQ": 5.95,
             "creaseRadiusM": 0.0011,
             "panelRadiusM": 0.012,
         },
@@ -382,10 +383,10 @@ def _physics_config_dict() -> dict:
             "rootNmPerRad": 0.032,
             "creaseNmPerRad": 0.0018,
             "panelNmMPerRad": 0.00026,
-            "rootDamping": 0.00048,
-            "creaseDamping": 0.000045,
-            "panelDamping": 0.00013,
-            "linearAirDrag": 2.8,
+            "rootDamping": 0.00062,
+            "creaseDamping": 0.000072,
+            "panelDamping": 0.00021,
+            "linearAirDrag": 3.8,
             "maxAngularVelRadS": 14.0,
         },
         "torsionXpbd": {
@@ -395,16 +396,16 @@ def _physics_config_dict() -> dict:
             "damping": 0.00048,
             "compliance": 0.00002,
             "fadeInRange": [0.14, 1.35],
-            "fadeOutRange": [3.85, 0.92],
+            "fadeOutRange": [5.95, 1.15],
             "gripTorqueScale": 0.016,
         },
         "drag": {
-            "qRange": [0.38, 5.65],
-            "springStiffness": 9.0,
-            "springDamping": 0.055,
-            "maxForceN": 0.25,
-            "maxDeltaY": [-0.054, 0.025],
-            "maxDeltaZ": [-0.021, 0.047],
+            "qRange": [0.35, 5.85],
+            "springStiffness": 11.5,
+            "springDamping": 0.08,
+            "maxForceN": 0.42,
+            "maxDeltaY": [-0.11, 0.08],
+            "maxDeltaZ": [-0.04, 0.13],
             "pxToMeterClamp": [0.00042, 0.0011],
             "screenAxes": [[0.84, 0.2], [0.0, -1.0]],
         },
@@ -437,11 +438,11 @@ def _physics_config_dict() -> dict:
             "wallPlaneY": None,
         },
         "sleep": {
-            "angularVelEps": 0.0001,
-            "twistVelEps": 0.0001,
+            "angularVelEps": 0.00035,
+            "twistVelEps": 0.00035,
             "cornerVelEps": 0.00001,
-            "positionDriftEpsM": 0.000002,
-            "settleDurationS": 0.35,
+            "positionDriftEpsM": 0.000004,
+            "settleDurationS": 0.28,
         },
     }
 
@@ -509,13 +510,25 @@ def _generate_six_poses(rows: np.ndarray, bed: np.ndarray, phys_cfg: dict) -> li
 def _build_slots_manifest() -> list[dict]:
     aspect = round(SHEET_WIDTH_M / FOLD_PITCH_M, 4)
     demo_cycle = ["swiss-grid", "geo-poster", "color-chart", "swiss-grid", "geo-poster", "color-chart"]
+    default_photos = {
+        "front-3": "assets/artwork/panel-courtyard.webp",
+        "front-5": "assets/artwork/panel-stone.webp",
+    }
     slots: list[dict] = []
     for i in range(FOLD_COUNT):
         col = i % 2
         row = i // 2
+        slot_id = f"front-{i + 1}"
+        demo_preset: dict = {
+            "kind": demo_cycle[i],
+            "variant": i + 1,
+            "seed": 101 + i,
+        }
+        if slot_id in default_photos:
+            demo_preset["imagePath"] = default_photos[slot_id]
         slots.append(
             {
-                "id": f"front-{i + 1}",
+                "id": slot_id,
                 "label": f"Front Panel {i + 1}",
                 "face": "front",
                 "aspectRatio": aspect,
@@ -530,11 +543,7 @@ def _build_slots_manifest() -> list[dict]:
                 "uvMapping": {"qRange": [i, i + 1], "flipU": False, "flipV": False},
                 "defaultFit": "cover",
                 "defaultMargin": 0.0,
-                "defaultDemoPreset": {
-                    "kind": demo_cycle[i],
-                    "variant": i + 1,
-                    "seed": 101 + i,
-                },
+                "defaultDemoPreset": demo_preset,
             }
         )
     for i in range(FOLD_COUNT):
@@ -720,18 +729,23 @@ def bake_hanging_stand(opts: BakeOptions) -> dict:
     print("[render] Rendering studio.webp (Hero, sheet hidden)...")
     studio_tmp, studio_tmp_dir = render_beauty_temp_png(scene, hero_cam, preset.plate_samples)
     try:
-        studio_rgb = load_image_raw_topdown(studio_tmp)
-        save_webp_raw(studio_rgb, assets_dir / "studio.webp", quality=84)
+        studio_rgb = add_micro_grain(load_image_raw_topdown(studio_tmp), strength=0.0085, seed=101)
+        save_webp_raw(studio_rgb, assets_dir / "studio.webp", quality=88)
 
         # Crop unshadowed.webp directly from studio_rgb
         cx0, cy0, cx1, cy1 = clean_px
         clean_crop = bilinear_resize(studio_rgb[cy0:cy1, cx0:cx1, :], 256, 512)
-        save_webp_raw(clean_crop, assets_dir / "unshadowed.webp", quality=86)
+        save_webp_raw(clean_crop, assets_dir / "unshadowed.webp", quality=88)
     finally:
         studio_tmp_dir.cleanup()
 
     print("[render] Rendering room.webp (Wide, sheet hidden)...")
-    render_beauty_webp(scene, wide_cam, assets_dir / "room.webp", preset.plate_samples, quality=78)
+    room_tmp, room_tmp_dir = render_beauty_temp_png(scene, wide_cam, preset.plate_samples)
+    try:
+        room_rgb = add_micro_grain(load_image_raw_topdown(room_tmp), strength=0.008, seed=102)
+        save_webp_raw(room_rgb, assets_dir / "room.webp", quality=84)
+    finally:
+        room_tmp_dir.cleanup()
 
     # 6. Render pose-0 neutral white sheet beauty for AgX calibration & visual debug
     sheet_obj.hide_render = False
@@ -781,7 +795,7 @@ def bake_hanging_stand(opts: BakeOptions) -> dict:
         print(f"         receiver pose {p_idx + 1}/6 done")
 
     receivers_atlas = pack_grid(receiver_tiles, cols=3, rows=2, gutter_px=8)
-    save_webp_raw(receivers_atlas, assets_dir / "receivers.webp", quality=82)
+    save_webp_raw(receivers_atlas, assets_dir / "receivers.webp", quality=88)
 
     # 8. Bake 6-pose linear DIFFUSE (Direct + Indirect, Color OFF) irradiance atlas
     print("[bake]   Baking 6-pose linear DIFFUSE irradiance atlas (baked.webp)...")
@@ -853,11 +867,11 @@ def bake_hanging_stand(opts: BakeOptions) -> dict:
 
     encoded_tiles = encode_irradiance_sqrt(irrad_tiles_linear, irrad_scale)
     baked_atlas = pack_grid(encoded_tiles, cols=3, rows=2, gutter_px=0)
-    save_webp_raw(baked_atlas, assets_dir / "baked.webp", quality=85)
+    save_webp_raw(baked_atlas, assets_dir / "baked.webp", quality=89)
 
     # 9. Procedural Nyquist edges atlas
     edges_atlas = _generate_edges_atlas(opts.seed)
-    save_webp_raw(edges_atlas, assets_dir / "edges.webp", quality=82)
+    save_webp_raw(edges_atlas, assets_dir / "edges.webp", quality=89)
 
     assert_finite_buffers(
         {

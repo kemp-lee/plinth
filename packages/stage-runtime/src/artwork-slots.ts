@@ -144,6 +144,7 @@ export class ArtworkSlotManager {
   private readonly dedicated = new Map<string, DedicatedSurface>();
   private readonly thumbCanvas: HTMLCanvasElement;
   private readonly thumbCtx: CanvasRenderingContext2D;
+  private readonly defaultImages: ReadonlyMap<string, ArtworkSource>;
 
   private demoMode: DemoPresetMode = "default";
   private frontPaperHex: string;
@@ -154,10 +155,12 @@ export class ArtworkSlotManager {
     maxTextureSize: number,
     frontPaperHex = "#F3F2EC",
     backPaperHex = "#E8E6DF",
+    defaultImages: ReadonlyMap<string, ArtworkSource> = new Map(),
   ) {
     this.frontPaperHex = frontPaperHex;
     this.backPaperHex = backPaperHex;
-    [this.thumbCanvas, this.thumbCtx] = makeCanvas(160, 160);
+    this.defaultImages = defaultImages;
+    [this.thumbCanvas, this.thumbCtx] = makeCanvas(240, 240);
 
     for (const m of slotManifests) {
       this.orderedIds.push(m.id);
@@ -416,10 +419,14 @@ export class ArtworkSlotManager {
 
     if (group === "dedicated") {
       const surface = this.dedicated.get(state.manifest.id)!;
-      if (state.source) {
+      const defaultImg =
+        !state.source && this.demoMode === "default" && state.editionStep === 0
+          ? this.defaultImages.get(state.manifest.id)
+          : undefined;
+      if (state.source || defaultImg) {
         drawFittedSource(
           surface.ctx,
-          state.source,
+          (state.source ?? defaultImg)!,
           0,
           0,
           surface.width,
@@ -461,10 +468,14 @@ export class ArtworkSlotManager {
       const x = col * cellW + surface.gutter;
       const y = row * cellH + surface.gutter;
 
-      if (state.source) {
+      const defaultImg =
+        !state.source && this.demoMode === "default" && state.editionStep === 0
+          ? this.defaultImages.get(state.manifest.id)
+          : undefined;
+      if (state.source || defaultImg) {
         drawFittedSource(
           surface.ctx,
-          state.source,
+          (state.source ?? defaultImg)!,
           x,
           y,
           surface.tileW,
@@ -512,8 +523,8 @@ export class ArtworkSlotManager {
     sh: number,
   ): string {
     const aspect = sw / Math.max(1, sh);
-    const tw = aspect >= 1 ? 140 : Math.max(48, Math.round(140 * aspect));
-    const th = aspect >= 1 ? Math.max(48, Math.round(140 / aspect)) : 140;
+    const tw = aspect >= 1 ? 220 : Math.max(64, Math.round(220 * aspect));
+    const th = aspect >= 1 ? Math.max(64, Math.round(220 / aspect)) : 220;
     this.thumbCanvas.width = tw;
     this.thumbCanvas.height = th;
     this.thumbCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, tw, th);

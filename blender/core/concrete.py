@@ -122,36 +122,65 @@ def create_concrete_wall_material(
     mottle = _math(
         nt,
         "ADD",
-        _math(nt, "MULTIPLY", n_macro.outputs["Fac"], 0.65),
-        _math(nt, "MULTIPLY", n_mid.outputs["Fac"], 0.35),
+        _math(nt, "MULTIPLY", n_macro.outputs["Fac"], 0.56),
+        _math(nt, "MULTIPLY", n_mid.outputs["Fac"], 0.44),
         clamp=True,
     )
-    mottle_remapped = _map_range(nt, mottle, 0.25, 0.76, 0.0, 1.0)
+    mottle_remapped = _map_range(nt, mottle, 0.28, 0.72, 0.0, 1.0)
     col = _mix_rgba(nt, mottle_remapped, base_dark, base_light)
 
-    # Fine mineral micro-speckles (tiny aggregate pores)
-    pore_mask = _map_range(nt, n_fine.outputs["Fac"], 0.72, 0.86, 0.0, 0.22)
-    col = _mix_rgba(nt, pore_mask, col, (0.24, 0.245, 0.24, 1.0))
+    # Organic trowel cloud patina + fine aggregate variation (survives Cycles OIDN cleanly)
+    n_micro = nt.nodes.new("ShaderNodeTexNoise")
+    n_micro.inputs["Scale"].default_value = 68.0
+    n_micro.inputs["Detail"].default_value = 7.0
+    n_micro.inputs["Roughness"].default_value = 0.78
+    nt.links.new(tex_coord.outputs["Object"], n_micro.inputs["Vector"])
 
-    # Horizontal formwork panel seam grooves
+    vor_pores = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_pores.feature = "F1"
+    vor_pores.inputs["Scale"].default_value = 84.0
+    nt.links.new(tex_coord.outputs["Object"], vor_pores.inputs["Vector"])
+
+    pore_pits = _map_range(nt, vor_pores.outputs["Distance"], 0.04, 0.145, 0.42, 0.0)
+    pore_mask = _math(
+        nt,
+        "MAXIMUM",
+        _map_range(nt, n_fine.outputs["Fac"], 0.66, 0.84, 0.0, 0.28),
+        pore_pits,
+        clamp=True,
+    )
+    col = _mix_rgba(nt, pore_mask, col, (0.20, 0.204, 0.198, 1.0))
+
+    chalk_fleck = _map_range(nt, n_micro.outputs["Fac"], 0.68, 0.86, 0.0, 0.16)
+    col = _mix_rgba(nt, chalk_fleck, col, (0.62, 0.622, 0.610, 1.0))
+
+    # Horizontal formwork panel seam grooves + whisper upper bevel catchlight
     z_mod = _math(nt, "MODULO", _math(nt, "ADD", z_shifted, 100.0 * panel_h), panel_h)
     z_dist_edge = _math(nt, "MINIMUM", z_mod, _math(nt, "SUBTRACT", panel_h, z_mod))
-    h_seam = _map_range(nt, z_dist_edge, 0.0012, 0.0052, 1.0, 0.0)
+    h_seam = _map_range(nt, z_dist_edge, 0.0010, 0.0044, 1.0, 0.0)
+    h_catch = _math(
+        nt,
+        "MULTIPLY",
+        _map_range(nt, z_mod, 0.0038, 0.0068, 0.0, 1.0),
+        _map_range(nt, z_mod, 0.0068, 0.014, 1.0, 0.0),
+    )
 
     seam_mask = h_seam
     if vertical_seams:
         x_mod = _math(nt, "MODULO", _math(nt, "ADD", x_coord, 100.0 * panel_w), panel_w)
         x_dist_edge = _math(nt, "MINIMUM", x_mod, _math(nt, "SUBTRACT", panel_w, x_mod))
-        v_seam = _map_range(nt, x_dist_edge, 0.0012, 0.0046, 0.85, 0.0)
+        v_seam = _map_range(nt, x_dist_edge, 0.0010, 0.0040, 0.88, 0.0)
         seam_mask = _math(nt, "MAXIMUM", h_seam, v_seam, clamp=True)
 
-    # Subtle per-band tonal shift for cast formwork panels
+    # Subtle per-slab tonal variation across both horizontal and vertical cast pours
     z_band = _math(nt, "FLOOR", _math(nt, "DIVIDE", z_shifted, panel_h))
-    band_hash = _math(nt, "FRACT", _math(nt, "MULTIPLY", _math(nt, "SINE", _math(nt, "MULTIPLY", z_band, 12.9898)), 43758.5453))
-    band_tint = _map_range(nt, band_hash, 0.0, 1.0, 0.0, 0.08)
-    col = _mix_rgba(nt, band_tint, col, (0.56, 0.565, 0.555, 1.0))
+    x_band = _math(nt, "FLOOR", _math(nt, "DIVIDE", x_coord, panel_w))
+    slab_key = _math(nt, "ADD", _math(nt, "MULTIPLY", z_band, 12.9898), _math(nt, "MULTIPLY", x_band, 78.233))
+    band_hash = _math(nt, "FRACT", _math(nt, "MULTIPLY", _math(nt, "SINE", slab_key), 43758.5453))
+    band_tint = _map_range(nt, band_hash, 0.0, 1.0, 0.0, 0.13)
+    col = _mix_rgba(nt, band_tint, col, (0.57, 0.572, 0.558, 1.0))
 
-    # Circular P-cone tie-rod indentations positioned cleanly inside each panel
+    # Circular P-cone tie-rod indentations with soft outer mineral patina halo
     cone_period_x = panel_w * 0.5
     cx = _math(nt, "SUBTRACT", _math(nt, "MODULO", _math(nt, "ADD", x_coord, 100.25 * panel_w), cone_period_x), cone_period_x * 0.5)
     cz = _math(nt, "SUBTRACT", z_mod, panel_h * 0.5)
@@ -160,46 +189,50 @@ def create_concrete_wall_material(
         "SQRT",
         _math(nt, "ADD", _math(nt, "MULTIPLY", cx, cx), _math(nt, "MULTIPLY", cz, cz)),
     )
-    cone_inner = _map_range(nt, r_cone, cone_radius * 0.65, cone_radius * 1.15, 1.0, 0.0)
+    cone_inner = _map_range(nt, r_cone, cone_radius * 0.62, cone_radius * 1.05, 1.0, 0.0)
+    cone_halo = _map_range(nt, r_cone, cone_radius * 1.05, cone_radius * 2.4, 0.16, 0.0)
     cone_rim = _math(
         nt,
         "MULTIPLY",
-        _map_range(nt, r_cone, cone_radius * 0.8, cone_radius * 1.1, 0.0, 1.0),
-        _map_range(nt, r_cone, cone_radius * 1.1, cone_radius * 1.6, 1.0, 0.0),
+        _map_range(nt, r_cone, cone_radius * 0.78, cone_radius * 1.06, 0.0, 1.0),
+        _map_range(nt, r_cone, cone_radius * 1.06, cone_radius * 1.55, 1.0, 0.0),
     )
 
-    # Darken recessed seams and P-cone holes subtly
-    col = _mix_rgba(nt, _math(nt, "MULTIPLY", seam_mask, 0.58), col, (0.10, 0.103, 0.10, 1.0))
-    col = _mix_rgba(nt, _math(nt, "MULTIPLY", cone_inner, 0.50), col, (0.12, 0.124, 0.12, 1.0))
-    col = _mix_rgba(nt, _math(nt, "MULTIPLY", cone_rim, 0.18), col, (0.48, 0.485, 0.478, 1.0))
+    # Darken recessed seams and P-cone holes crisply
+    col = _mix_rgba(nt, _math(nt, "MULTIPLY", seam_mask, 0.66), col, (0.09, 0.092, 0.088, 1.0))
+    col = _mix_rgba(nt, _math(nt, "MULTIPLY", h_catch, 0.18), col, (0.64, 0.642, 0.630, 1.0))
+    col = _mix_rgba(nt, cone_halo, col, (0.28, 0.284, 0.276, 1.0))
+    col = _mix_rgba(nt, _math(nt, "MULTIPLY", cone_inner, 0.56), col, (0.11, 0.113, 0.108, 1.0))
+    col = _mix_rgba(nt, _math(nt, "MULTIPLY", cone_rim, 0.24), col, (0.52, 0.522, 0.512, 1.0))
 
     if lower_scuff:
-        low_band = _map_range(nt, sep.outputs["Z"], 0.0, 0.32, 1.0, 0.0)
-        scuff_noise = _map_range(nt, n_mid.outputs["Fac"], 0.58, 0.80, 0.0, 1.0)
-        scuff = _math(nt, "MULTIPLY", low_band, _math(nt, "MULTIPLY", scuff_noise, 0.22))
-        col = _mix_rgba(nt, scuff, col, (0.28, 0.285, 0.28, 1.0))
+        low_band = _map_range(nt, sep.outputs["Z"], 0.0, 0.36, 1.0, 0.0)
+        scuff_noise = _map_range(nt, n_mid.outputs["Fac"], 0.50, 0.78, 0.0, 1.0)
+        scuff = _math(nt, "MULTIPLY", low_band, _math(nt, "MULTIPLY", scuff_noise, 0.28))
+        col = _mix_rgba(nt, scuff, col, (0.25, 0.254, 0.248, 1.0))
 
     nt.links.new(col, bsdf.inputs["Base Color"])
 
-    # Roughness variation (matte mineral concrete 0.72..0.92)
-    rough = _map_range(nt, n_macro.outputs["Fac"], 0.2, 0.8, 0.74, 0.90)
+    # Roughness variation (matte mineral concrete 0.70..0.92)
+    rough = _map_range(nt, mottle, 0.22, 0.78, 0.70, 0.91)
     rough = _math(nt, "ADD", rough, _math(nt, "MULTIPLY", cone_inner, 0.06), clamp=True)
     nt.links.new(rough, bsdf.inputs["Roughness"])
 
-    # Combined bump height: fine mineral grain - recessed seams - P-cone dimples
-    h_grain = _math(nt, "MULTIPLY", n_fine.outputs["Fac"], 0.08)
-    h_mid = _math(nt, "MULTIPLY", n_mid.outputs["Fac"], 0.06)
+    # Combined bump height: mineral pores + micro grain - recessed seams - P-cone dimples
+    h_grain = _math(nt, "MULTIPLY", n_fine.outputs["Fac"], 0.14)
+    h_mid = _math(nt, "MULTIPLY", n_mid.outputs["Fac"], 0.11)
+    h_pits = _math(nt, "MULTIPLY", pore_pits, 0.55)
     h_recess = _math(
         nt,
         "ADD",
-        _math(nt, "MULTIPLY", seam_mask, 0.65),
-        _math(nt, "MULTIPLY", cone_inner, 0.85),
+        _math(nt, "MULTIPLY", seam_mask, 0.72),
+        _math(nt, "MULTIPLY", cone_inner, 0.90),
     )
-    height = _math(nt, "SUBTRACT", _math(nt, "ADD", h_grain, h_mid), h_recess)
+    height = _math(nt, "SUBTRACT", _math(nt, "ADD", h_grain, h_mid), _math(nt, "ADD", h_recess, h_pits))
 
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.42
-    bump.inputs["Distance"].default_value = 0.005
+    bump.inputs["Strength"].default_value = 0.56
+    bump.inputs["Distance"].default_value = 0.006
     nt.links.new(height, bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -230,15 +263,29 @@ def create_concrete_floor_material(
     n_macro.inputs["Roughness"].default_value = 0.60
     nt.links.new(tex_coord.outputs["Object"], n_macro.inputs["Vector"])
 
+    n_mid = nt.nodes.new("ShaderNodeTexNoise")
+    n_mid.inputs["Scale"].default_value = 4.8
+    n_mid.inputs["Detail"].default_value = 7.0
+    n_mid.inputs["Roughness"].default_value = 0.66
+    n_mid.inputs["Distortion"].default_value = 0.35
+    nt.links.new(tex_coord.outputs["Object"], n_mid.inputs["Vector"])
+
     n_fine = nt.nodes.new("ShaderNodeTexNoise")
-    n_fine.inputs["Scale"].default_value = 32.0
-    n_fine.inputs["Detail"].default_value = 5.0
-    n_fine.inputs["Roughness"].default_value = 0.68
+    n_fine.inputs["Scale"].default_value = 38.0
+    n_fine.inputs["Detail"].default_value = 6.0
+    n_fine.inputs["Roughness"].default_value = 0.74
     nt.links.new(tex_coord.outputs["Object"], n_fine.inputs["Vector"])
 
-    col = _mix_rgba(nt, _map_range(nt, n_macro.outputs["Fac"], 0.25, 0.75, 0.0, 1.0), base_dark, base_light)
-    speck = _map_range(nt, n_fine.outputs["Fac"], 0.76, 0.88, 0.0, 0.16)
-    col = _mix_rgba(nt, speck, col, (0.30, 0.305, 0.30, 1.0))
+    trowel = _math(
+        nt,
+        "ADD",
+        _math(nt, "MULTIPLY", n_macro.outputs["Fac"], 0.58),
+        _math(nt, "MULTIPLY", n_mid.outputs["Fac"], 0.42),
+        clamp=True,
+    )
+    col = _mix_rgba(nt, _map_range(nt, trowel, 0.28, 0.72, 0.0, 1.0), base_dark, base_light)
+    speck = _map_range(nt, n_fine.outputs["Fac"], 0.68, 0.86, 0.0, 0.22)
+    col = _mix_rgba(nt, speck, col, (0.26, 0.264, 0.258, 1.0))
 
     # Clean architectural floor expansion seam grid (1.10m x 1.10m offset away from plinth center)
     period = 1.10
@@ -249,25 +296,25 @@ def create_concrete_floor_material(
     seam = _math(
         nt,
         "MAXIMUM",
-        _map_range(nt, dx, 0.001, 0.0045, 1.0, 0.0),
-        _map_range(nt, dy, 0.001, 0.0045, 1.0, 0.0),
+        _map_range(nt, dx, 0.001, 0.0046, 1.0, 0.0),
+        _map_range(nt, dy, 0.001, 0.0046, 1.0, 0.0),
         clamp=True,
     )
-    col = _mix_rgba(nt, _math(nt, "MULTIPLY", seam, 0.36), col, (0.24, 0.244, 0.24, 1.0))
+    col = _mix_rgba(nt, _math(nt, "MULTIPLY", seam, 0.48), col, (0.20, 0.204, 0.198, 1.0))
     nt.links.new(col, bsdf.inputs["Base Color"])
 
-    rough = _map_range(nt, n_macro.outputs["Fac"], 0.2, 0.8, 0.52, 0.74)
+    rough = _map_range(nt, trowel, 0.22, 0.78, 0.48, 0.74)
     nt.links.new(rough, bsdf.inputs["Roughness"])
 
     height = _math(
         nt,
         "SUBTRACT",
-        _math(nt, "MULTIPLY", n_fine.outputs["Fac"], 0.05),
-        _math(nt, "MULTIPLY", seam, 0.55),
+        _math(nt, "ADD", _math(nt, "MULTIPLY", n_fine.outputs["Fac"], 0.09), _math(nt, "MULTIPLY", n_mid.outputs["Fac"], 0.06)),
+        _math(nt, "MULTIPLY", seam, 0.64),
     )
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.20
-    bump.inputs["Distance"].default_value = 0.003
+    bump.inputs["Strength"].default_value = 0.28
+    bump.inputs["Distance"].default_value = 0.004
     nt.links.new(height, bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 

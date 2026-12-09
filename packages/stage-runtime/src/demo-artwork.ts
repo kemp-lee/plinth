@@ -17,8 +17,9 @@ export interface DemoArtworkOptions {
   paperHex: string;
 }
 
-const SANS = '"Helvetica Neue", "Inter", "Segoe UI", Arial, sans-serif';
-const MONO = '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
+const SANS = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif';
+const SERIF = '"Iowan Old Style", "Georgia", "Times New Roman", serif';
+const MONO = '"SF Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -31,565 +32,336 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function addSubtleGrain(
+function addPaperFiber(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   seed: number,
-  alpha = 0.028,
+  alpha = 0.016,
 ): void {
-  const rng = mulberry32(seed + 7919);
-  const count = Math.min(2600, Math.round((w * h) / 600));
+  const rng = mulberry32(seed + 4099);
+  const count = Math.min(2000, Math.round((w * h) / 720));
   ctx.save();
   for (let i = 0; i < count; i++) {
     const x = rng() * w;
     const y = rng() * h;
-    const dark = rng() > 0.5;
-    ctx.fillStyle = dark ? `rgba(20, 19, 17, ${alpha})` : `rgba(255, 253, 248, ${alpha})`;
+    ctx.fillStyle =
+      rng() > 0.5 ? `rgba(24, 22, 19, ${alpha})` : `rgba(255, 254, 250, ${alpha})`;
     ctx.fillRect(x, y, 2, 2);
   }
   ctx.restore();
 }
 
-function drawCrosshair(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(1, r * 0.14);
-  ctx.beginPath();
-  ctx.moveTo(x - r, y);
-  ctx.lineTo(x + r, y);
-  ctx.moveTo(x, y - r);
-  ctx.lineTo(x, y + r);
-  ctx.stroke();
-  ctx.restore();
+function drawTrackedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  trackingPx: number,
+  align: "left" | "center" | "right" = "left",
+): void {
+  if (Math.abs(trackingPx) < 0.05) {
+    ctx.textAlign = align;
+    ctx.fillText(text, x, y);
+    return;
+  }
+  const chars = Array.from(text);
+  const widths = chars.map((ch) => ctx.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0) + trackingPx * Math.max(0, chars.length - 1);
+  let cursor = align === "center" ? x - total * 0.5 : align === "right" ? x - total : x;
+  ctx.textAlign = "left";
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i]!, cursor, y);
+    cursor += widths[i]! + trackingPx;
+  }
 }
 
-function drawSwissCoverPanel(
+function drawIntroEssayPanel(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   opts: DemoArtworkOptions,
 ): void {
-  const pad = Math.round(Math.min(w, h) * 0.075);
-  ctx.fillStyle = "#F6F5F0";
+  const padX = Math.round(w * 0.088);
+  const padY = Math.round(h * 0.148);
+  ctx.fillStyle = opts.paperHex || "#F4F3EE";
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle architectural grid hairlines
-  ctx.strokeStyle = "rgba(22, 22, 20, 0.12)";
-  ctx.lineWidth = Math.max(1, w * 0.0014);
-  const midX = w * 0.52;
-  ctx.beginPath();
-  ctx.moveTo(pad, pad * 1.9);
-  ctx.lineTo(w - pad, pad * 1.9);
-  ctx.moveTo(midX, pad * 1.9);
-  ctx.lineTo(midX, h - pad);
-  ctx.moveTo(pad, h - pad * 1.85);
-  ctx.lineTo(w - pad, h - pad * 1.85);
-  ctx.stroke();
-
-  // Top folio metadata
-  ctx.fillStyle = "#181816";
-  ctx.font = `600 ${Math.round(h * 0.032)}px ${MONO}`;
+  // Quiet top folio positioned comfortably below the steel hanger bar shadow
+  ctx.fillStyle = "#5F5C55";
+  ctx.font = `500 ${Math.round(h * 0.026)}px ${SANS}`;
   ctx.textBaseline = "top";
+  drawTrackedText(ctx, "NO. 01", padX, padY, 2.2, "left");
+  drawTrackedText(ctx, "QUIET MATTER", w - padX, padY, 2.2, "right");
+
+  // Two crisp, calm editorial micro-columns mirroring gallery exhibition booklets
+  const colGap = w * 0.068;
+  const colW = (w - padX * 2 - colGap) * 0.5;
+  const bodySize = Math.round(h * 0.035);
+  const lineH = Math.round(bodySize * 1.56);
+  const startY = Math.round(h * 0.285);
+
+  ctx.fillStyle = "#1B1A18";
+  ctx.font = `450 ${bodySize}px ${SANS}`;
   ctx.textAlign = "left";
-  ctx.fillText("PLINTH / ED. 01", pad, pad * 0.85);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#5D5C57";
-  ctx.fillText("ARCHIVAL MONOGRAPH", w - pad, pad * 0.85);
 
-  // Sculptural headline left column
-  ctx.textAlign = "left";
-  ctx.fillStyle = "#151514";
-  ctx.font = `700 ${Math.round(h * 0.145)}px ${SANS}`;
-  ctx.fillText("FOLDED", pad, pad * 2.35);
-  ctx.fillText("LIGHT", pad, pad * 2.35 + h * 0.145);
-
-  // Stepped architectural plinth icon in bottom-left of upper block
-  const ix = pad;
-  const iy = h * 0.62;
-  const iw = w * 0.16;
-  ctx.fillStyle = "#181816";
-  ctx.fillRect(ix, iy + iw * 0.42, iw, iw * 0.16);
-  ctx.fillRect(ix + iw * 0.12, iy + iw * 0.24, iw * 0.76, iw * 0.14);
-  ctx.fillRect(ix + iw * 0.26, iy, iw * 0.48, iw * 0.2);
-
-  // Right column structured specimen notes
-  const rx = midX + pad * 0.45;
-  ctx.fillStyle = "#2A2A27";
-  ctx.font = `500 ${Math.round(h * 0.031)}px ${SANS}`;
-  const lines = [
-    "Inextensible sheet mechanics",
-    "coupled with pose-space Cycles",
-    "irradiance in real time.",
+  const leftCol = [
+    "Every printed object begins",
+    "in silence: raw mineral clay,",
+    "poured concrete, and a sheet",
+    "of uncoated cotton paper left",
+    "to catch afternoon daylight.",
     "",
-    "01  Hanging Stand · 160 gsm",
-    "02  Gallery Triptych · Glazed",
-    "03  Developable Form · MIT",
+    "When folded along a crisp",
+    "grain line, a flat surface",
+    "takes on volume without force.",
   ];
-  lines.forEach((line, idx) => {
-    ctx.fillStyle = idx >= 4 ? "#181816" : "#52514C";
-    ctx.font =
-      idx >= 4
-        ? `600 ${Math.round(h * 0.027)}px ${MONO}`
-        : `400 ${Math.round(h * 0.03)}px ${SANS}`;
-    ctx.fillText(line, rx, pad * 2.5 + idx * h * 0.058);
+
+  const rightCol = [
+    "Quiet Matter gathers five",
+    "studies in weight, proportion,",
+    "and restrained tonal shift.",
+    "",
+    "Replace any panel directly",
+    "with your own photography,",
+    "poster, or editorial spread",
+    "to inspect how ink settles",
+    "under natural gallery light.",
+  ];
+
+  leftCol.forEach((line, i) => {
+    if (line) ctx.fillText(line, padX, startY + i * lineH, colW);
+  });
+  const rx = padX + colW + colGap;
+  rightCol.forEach((line, i) => {
+    if (line) ctx.fillText(line, rx, startY + i * lineH, colW);
   });
 
-  // Bottom bar
-  ctx.fillStyle = "#5D5C57";
-  ctx.font = `500 ${Math.round(h * 0.025)}px ${MONO}`;
-  ctx.textAlign = "left";
-  ctx.fillText("OPEN SOURCE · CC0 TEST PLATE", pad, h - pad * 1.45);
-  ctx.textAlign = "right";
-  ctx.fillText("SCALE 1:1", w - pad, h - pad * 1.45);
-  drawCrosshair(ctx, w - pad * 0.5, pad * 0.5, pad * 0.22, "rgba(20,20,18,0.28)");
-  addSubtleGrain(ctx, w, h, opts.seed, 0.02);
+  // Subtle bottom hairline signature
+  ctx.fillStyle = "rgba(35, 34, 32, 0.14)";
+  ctx.fillRect(padX, h - padY * 1.25, w - padX * 2, 1.5);
+  ctx.fillStyle = "#77746D";
+  ctx.font = `400 ${Math.round(h * 0.023)}px ${SANS}`;
+  drawTrackedText(ctx, "SEOUL", padX, h - padY * 0.92, 2.0, "left");
+  drawTrackedText(ctx, "2026", w - padX, h - padY * 0.92, 2.0, "right");
+
+  addPaperFiber(ctx, w, h, opts.seed, 0.012);
 }
 
-function drawBronzeColophonPanel(
+function drawWordmarkPlate(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   opts: DemoArtworkOptions,
 ): void {
-  const pad = Math.round(Math.min(w, h) * 0.08);
-  ctx.fillStyle = "#483E35";
+  // Subtle generous white outer mat hugging a matte deep-charcoal inset field
+  const marginX = Math.round(w * 0.055);
+  const marginY = Math.round(h * 0.068);
+  ctx.fillStyle = opts.paperHex || "#F4F3EE";
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = "rgba(244, 240, 231, 0.22)";
-  ctx.lineWidth = Math.max(1, w * 0.0016);
-  ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+  ctx.fillStyle = "#191917";
+  ctx.fillRect(marginX, marginY, w - marginX * 2, h - marginY * 2);
 
-  // Bold cream title right-aligned vertical balance
-  ctx.fillStyle = "#F4F0E7";
+  // Delicate architectural wordmark centered with calm negative space
+  ctx.fillStyle = "#ECEAE3";
+  ctx.font = `300 ${Math.round(h * 0.215)}px ${SANS}`;
+  ctx.textBaseline = "middle";
+  drawTrackedText(ctx, "plinth", w * 0.5, h * 0.505, -2.5, "center");
+
+  addPaperFiber(ctx, w, h, opts.seed, 0.014);
+}
+
+function drawColophonPanel(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  opts: DemoArtworkOptions,
+): void {
+  // Deep warm raw-umber editorial plate with clean museum edition credits
+  const marginX = Math.round(w * 0.055);
+  const marginY = Math.round(h * 0.068);
+  ctx.fillStyle = opts.paperHex || "#F4F3EE";
+  ctx.fillRect(0, 0, w, h);
+
+  const bx = marginX;
+  const by = marginY;
+  const bw = w - marginX * 2;
+  const bh = h - marginY * 2;
+  ctx.fillStyle = "#3B3630";
+  ctx.fillRect(bx, by, bw, bh);
+
+  const padX = bx + Math.round(bw * 0.085);
+  const padY = by + Math.round(bh * 0.11);
+
+  // Exhibition title in crisp light grotesque
+  ctx.fillStyle = "#F2EFE8";
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
-  ctx.font = `700 ${Math.round(h * 0.13)}px ${SANS}`;
-  ctx.fillText("SERIES", pad * 1.45, pad * 1.4);
-  ctx.fillText("01 / 04", pad * 1.45, pad * 1.4 + h * 0.13);
+  ctx.font = `300 ${Math.round(bh * 0.125)}px ${SANS}`;
+  ctx.fillText("Quiet Matter", padX, padY);
 
-  // Structured specification rows
-  const specs: Array<[string, string]> = [
-    ["STOCK", "160 GSM UNCOATED"],
-    ["SOLVER", "CHOLESKY + XPBD"],
-    ["LIGHTING", "CYCLES AGX 6-POSE"],
-    ["LICENSE", "MIT OPEN SOURCE"],
+  ctx.fillStyle = "rgba(242, 239, 232, 0.62)";
+  ctx.font = `400 ${Math.round(bh * 0.039)}px ${SANS}`;
+  drawTrackedText(ctx, "EDITION 01", padX, padY + Math.round(bh * 0.165), 2.8, "left");
+
+  // Quiet bottom metadata stack
+  const rows: Array<[string, string]> = [
+    ["Year", "2026"],
+    ["Series", "Archive Plates I — V"],
+    ["Paper", "Uncoated Cotton 160 g"],
+    ["Format", "Six-Panel Accordion"],
   ];
-  const rowY = h * 0.54;
-  const rowH = h * 0.085;
-  specs.forEach(([k, v], i) => {
-    const y = rowY + i * rowH;
-    ctx.strokeStyle = "rgba(244, 240, 231, 0.18)";
-    ctx.beginPath();
-    ctx.moveTo(pad * 1.45, y);
-    ctx.lineTo(w - pad * 1.45, y);
-    ctx.stroke();
+  const rowH = Math.round(bh * 0.095);
+  const baseY = by + bh - padY * 0.85 - rows.length * rowH;
 
-    ctx.fillStyle = "rgba(244, 240, 231, 0.65)";
-    ctx.font = `500 ${Math.round(h * 0.027)}px ${MONO}`;
+  rows.forEach(([label, value], i) => {
+    const ry = baseY + i * rowH;
+    ctx.fillStyle = "rgba(242, 239, 232, 0.14)";
+    ctx.fillRect(padX, ry, bw - (padX - bx) * 2, 1.5);
+    ctx.font = `400 ${Math.round(bh * 0.036)}px ${SANS}`;
     ctx.textAlign = "left";
-    ctx.fillText(k, pad * 1.45, y + rowH * 0.26);
-
-    ctx.fillStyle = "#F4F0E7";
-    ctx.font = `600 ${Math.round(h * 0.028)}px ${MONO}`;
+    ctx.fillStyle = "rgba(242, 239, 232, 0.56)";
+    ctx.fillText(label, padX, ry + Math.round(rowH * 0.3));
     ctx.textAlign = "right";
-    ctx.fillText(v, w - pad * 1.45, y + rowH * 0.26);
+    ctx.fillStyle = "#F2EFE8";
+    ctx.fillText(value, bx + bw - (padX - bx), ry + Math.round(rowH * 0.3));
   });
-  addSubtleGrain(ctx, w, h, opts.seed, 0.026);
+
+  addPaperFiber(ctx, w, h, opts.seed, 0.014);
 }
 
-function drawPleatedRibbonPortrait(
+function drawPlateIndexPanel(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   opts: DemoArtworkOptions,
 ): void {
-  ctx.fillStyle = "#F7F6F2";
+  const padX = Math.round(w * 0.10);
+  const padY = Math.round(h * 0.12);
+  ctx.fillStyle = opts.paperHex || "#F4F3EE";
   ctx.fillRect(0, 0, w, h);
 
-  const pad = Math.round(Math.min(w, h) * 0.075);
-  ctx.fillStyle = "#2A2A27";
-  ctx.font = `500 ${Math.round(w * 0.021)}px ${MONO}`;
+  ctx.fillStyle = "#6F6C65";
+  ctx.font = `400 ${Math.round(h * 0.025)}px ${SANS}`;
   ctx.textBaseline = "top";
-  ctx.textAlign = "left";
-  ctx.fillText("ARCHIVE 03", pad, pad);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#706E68";
-  ctx.fillText("FOLD HARMONIC", w - pad, pad);
+  drawTrackedText(ctx, "INDEX OF PLATES", padX, padY, 2.4, "left");
 
-  // Parametric vertical ink-charcoal pleated ribbon study centered in generous negative space
-  const cx = w * 0.5;
-  const topY = h * 0.19;
-  const botY = h * 0.82;
-  const spanY = botY - topY;
-  const strands = 54;
-
-  ctx.save();
-  for (let s = 0; s < strands; s++) {
-    const f = s / (strands - 1);
-    const offsetNorm = (f - 0.5) * 2; // -1..1
-    const alpha = 0.24 + 0.66 * (1 - Math.abs(offsetNorm) * 0.65);
-    ctx.strokeStyle = `rgba(22, 22, 20, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = Math.max(1.1, w * 0.0022);
-    ctx.beginPath();
-    const samples = 96;
-    for (let i = 0; i <= samples; i++) {
-      const t = i / samples;
-      const y = topY + spanY * t;
-      // Pinch near upper neck, flare softly downward like suspended architectural drapery
-      const waist = 0.32 + 0.68 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.06)), 0.72);
-      const sway = Math.sin(t * Math.PI * 2.2 + f * 1.4) * w * 0.018 * (0.3 + t);
-      const halfSpan = w * (0.145 * waist + 0.03 * t);
-      const x = cx + offsetNorm * halfSpan + sway;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-
-  // Crisp subtle horizontal binding tie near upper neck
-  const tieY = topY + spanY * 0.145;
-  ctx.fillStyle = "#B89D7A";
-  ctx.fillRect(cx - w * 0.068, tieY - h * 0.0055, w * 0.136, h * 0.011);
-  ctx.restore();
-
-  // Footer caption
-  ctx.fillStyle = "#706E68";
-  ctx.font = `500 ${Math.round(w * 0.019)}px ${MONO}`;
-  ctx.textBaseline = "bottom";
-  ctx.textAlign = "left";
-  ctx.fillText("PLINTH EDITION", pad, h - pad);
-  ctx.textAlign = "right";
-  ctx.fillText("PLATE III", w - pad, h - pad);
-  addSubtleGrain(ctx, w, h, opts.seed, 0.02);
-}
-
-function drawObsidianArchPanel(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  opts: DemoArtworkOptions,
-): void {
-  const pad = Math.round(Math.min(w, h) * 0.075);
-  ctx.fillStyle = "#161719";
-  ctx.fillRect(0, 0, w, h);
-
-  // Crisp warm-white concentric architectural arch / plinth contour lines
-  const cx = w * 0.5;
-  const cy = h * 0.58;
-  ctx.save();
-  const rings = 9;
-  for (let i = 0; i < rings; i++) {
-    const f = i / (rings - 1);
-    const rw = w * (0.12 + f * 0.30);
-    const rh = h * (0.16 + f * 0.34);
-    ctx.strokeStyle = `rgba(244, 243, 238, ${(0.22 + (1 - f) * 0.72).toFixed(3)})`;
-    ctx.lineWidth = Math.max(1.2, w * (0.0018 + (1 - f) * 0.0022));
-    ctx.beginPath();
-    ctx.arc(cx, cy - rh * 0.12, rw, Math.PI, 0, false);
-    ctx.lineTo(cx + rw, cy + rh * 0.48);
-    ctx.lineTo(cx - rw, cy + rh * 0.48);
-    ctx.closePath();
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  ctx.fillStyle = "rgba(244, 243, 238, 0.82)";
-  ctx.font = `500 ${Math.round(h * 0.028)}px ${MONO}`;
-  ctx.textBaseline = "top";
-  ctx.textAlign = "left";
-  ctx.fillText("FIG. 02", pad, pad * 0.9);
-  ctx.textAlign = "right";
-  ctx.fillText("DEVELOPABLE FORM", w - pad, pad * 0.9);
-  addSubtleGrain(ctx, w, h, opts.seed, 0.03);
-}
-
-function drawSculpturalMassPortrait(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  opts: DemoArtworkOptions,
-): void {
-  ctx.fillStyle = "#F7F6F2";
-  ctx.fillRect(0, 0, w, h);
-
-  const pad = Math.round(Math.min(w, h) * 0.075);
-  ctx.fillStyle = "#2A2A27";
-  ctx.font = `500 ${Math.round(w * 0.021)}px ${MONO}`;
-  ctx.textBaseline = "top";
-  ctx.textAlign = "left";
-  ctx.fillText("ARCHIVE 01", pad, pad);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#706E68";
-  ctx.fillText("STUDY IN MASS", w - pad, pad);
-
-  const cx = w * 0.5;
-  const cy = h * 0.51;
-
-  // Soft sculptural mineral monolith / organic stone-arch composition
-  ctx.save();
-  // Outer raw-linen architectural ellipse
-  const grad1 = ctx.createRadialGradient(cx - w * 0.09, cy - h * 0.07, w * 0.04, cx, cy, w * 0.38);
-  grad1.addColorStop(0, "#E5DDD0");
-  grad1.addColorStop(0.65, "#C7BCB0");
-  grad1.addColorStop(1, "#9B9287");
-  ctx.fillStyle = grad1;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, w * 0.34, h * 0.21, -0.09, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Inner warm terracotta sculptural relief core
-  const grad2 = ctx.createRadialGradient(cx - w * 0.05, cy - h * 0.04, w * 0.02, cx + w * 0.02, cy + h * 0.02, w * 0.26);
-  grad2.addColorStop(0, "#C97D63");
-  grad2.addColorStop(0.55, "#A5563E");
-  grad2.addColorStop(1, "#6A3628");
-  ctx.fillStyle = grad2;
-  ctx.beginPath();
-  ctx.ellipse(cx + w * 0.02, cy + h * 0.015, w * 0.22, h * 0.135, -0.14, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crisp matte obsidian aperture offset cleanly
-  ctx.fillStyle = "#1B1C1E";
-  ctx.beginPath();
-  ctx.ellipse(cx - w * 0.085, cy - h * 0.01, w * 0.085, h * 0.058, 0.08, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Fine technical elevation contour arc
-  ctx.strokeStyle = "rgba(24, 24, 22, 0.32)";
-  ctx.lineWidth = Math.max(1.2, w * 0.0018);
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, w * 0.38, h * 0.245, -0.09, 0.2, Math.PI * 1.45);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.fillStyle = "#706E68";
-  ctx.font = `500 ${Math.round(w * 0.019)}px ${MONO}`;
-  ctx.textBaseline = "bottom";
-  ctx.textAlign = "left";
-  ctx.fillText("PLINTH EDITION", pad, h - pad);
-  ctx.textAlign = "right";
-  ctx.fillText("PLATE I", w - pad, h - pad);
-  addSubtleGrain(ctx, w, h, opts.seed, 0.024);
-}
-
-function drawSpecimenGridPortrait(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  opts: DemoArtworkOptions,
-): void {
-  ctx.fillStyle = "#F7F6F2";
-  ctx.fillRect(0, 0, w, h);
-
-  const pad = Math.round(Math.min(w, h) * 0.075);
-  ctx.fillStyle = "#2A2A27";
-  ctx.font = `500 ${Math.round(w * 0.021)}px ${MONO}`;
-  ctx.textBaseline = "top";
-  ctx.textAlign = "left";
-  ctx.fillText("ARCHIVE 02", pad, pad);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#706E68";
-  ctx.fillText("SPECIMEN INDEX", w - pad, pad);
-
-  const cols = 3;
-  const rows = 4;
-  const gx0 = w * 0.13;
-  const gy0 = h * 0.14;
-  const gw = w - gx0 * 2;
-  const gh = h - gy0 * 2;
-  const cellW = gw / cols;
-  const cellH = gh / rows;
-
-  const drawGlyph = (idx: number, cx: number, cy: number, r: number): void => {
-    ctx.save();
-    switch (idx) {
-      case 0: // Hollow obsidian torus
-        ctx.strokeStyle = "#1E2022";
-        ctx.lineWidth = r * 0.34;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-        ctx.stroke();
-        break;
-      case 1: // Stepped stone plinth
-        ctx.fillStyle = "#C9C2B6";
-        ctx.fillRect(cx - r * 0.72, cy + r * 0.18, r * 1.44, r * 0.42);
-        ctx.fillStyle = "#9C9488";
-        ctx.fillRect(cx - r * 0.5, cy - r * 0.25, r * 1.0, r * 0.43);
-        ctx.fillStyle = "#282826";
-        ctx.fillRect(cx - r * 0.28, cy - r * 0.62, r * 0.56, r * 0.37);
-        break;
-      case 2: // Warm vermilion & cobalt split bar
-        ctx.fillStyle = "#BE4B36";
-        ctx.fillRect(cx - r * 0.34, cy - r * 0.72, r * 0.68, r * 0.72);
-        ctx.fillStyle = "#2E4E73";
-        ctx.fillRect(cx - r * 0.34, cy, r * 0.68, r * 0.72);
-        break;
-      case 3: // Bauhaus ochre semicircle & bar
-        ctx.fillStyle = "#C7983B";
-        ctx.beginPath();
-        ctx.arc(cx, cy + r * 0.15, r * 0.7, Math.PI, 0);
-        ctx.fill();
-        ctx.fillStyle = "#1D1E20";
-        ctx.fillRect(cx - r * 0.7, cy + r * 0.28, r * 1.4, r * 0.16);
-        break;
-      case 4: // Concentric mineral discs
-        ctx.fillStyle = "#5B7265";
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.74, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#F7F6F2";
-        ctx.beginPath();
-        ctx.arc(cx + r * 0.12, cy - r * 0.08, r * 0.34, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      case 5: // Architectural cantilever L-stand silhouette
-        ctx.fillStyle = "#191A1C";
-        ctx.fillRect(cx - r * 0.65, cy + r * 0.52, r * 1.3, r * 0.2);
-        ctx.fillRect(cx + r * 0.36, cy - r * 0.66, r * 0.16, r * 1.2);
-        ctx.fillRect(cx - r * 0.48, cy - r * 0.66, r * 0.96, r * 0.16);
-        break;
-      case 6: // Raw umber twin trapezoids
-        ctx.fillStyle = "#5C4D42";
-        ctx.beginPath();
-        ctx.moveTo(cx - r * 0.65, cy - r * 0.62);
-        ctx.lineTo(cx + r * 0.65, cy - r * 0.32);
-        ctx.lineTo(cx + r * 0.65, cy + r * 0.62);
-        ctx.lineTo(cx - r * 0.65, cy + r * 0.32);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      case 7: // Precision hairline compass
-        ctx.strokeStyle = "#222220";
-        ctx.lineWidth = Math.max(1.5, r * 0.06);
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - r * 0.85, cy);
-        ctx.lineTo(cx + r * 0.85, cy);
-        ctx.moveTo(cx, cy - r * 0.85);
-        ctx.lineTo(cx, cy + r * 0.85);
-        ctx.stroke();
-        break;
-      case 8: // Terracotta capsule
-        ctx.fillStyle = "#B25841";
-        ctx.beginPath();
-        ctx.roundRect(cx - r * 0.34, cy - r * 0.72, r * 0.68, r * 1.44, r * 0.34);
-        ctx.fill();
-        break;
-      case 9: // Slate wedge triangle
-        ctx.fillStyle = "#3E5366";
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - r * 0.72);
-        ctx.lineTo(cx + r * 0.72, cy + r * 0.62);
-        ctx.lineTo(cx - r * 0.72, cy + r * 0.62);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      case 10: // 3x3 monochrome Swiss grid stamp
-        ctx.fillStyle = "#1D1E20";
-        for (let rr = 0; rr < 3; rr++) {
-          for (let cc = 0; cc < 3; cc++) {
-            if ((rr + cc) % 2 === 0) {
-              ctx.fillRect(
-                cx - r * 0.66 + cc * r * 0.46,
-                cy - r * 0.66 + rr * r * 0.46,
-                r * 0.38,
-                r * 0.38,
-              );
-            }
-          }
-        }
-        break;
-      default: // Warm brass disc with vertical split
-        ctx.fillStyle = "#B68F4A";
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.66, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#F7F6F2";
-        ctx.fillRect(cx - r * 0.05, cy - r * 0.72, r * 0.1, r * 1.44);
-        break;
-    }
-    ctx.restore();
-  };
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const idx = r * cols + c;
-      const cx = gx0 + (c + 0.5) * cellW;
-      const cy = gy0 + (r + 0.5) * cellH;
-      drawGlyph(idx, cx, cy, Math.min(cellW, cellH) * 0.31);
-    }
-  }
-
-  ctx.fillStyle = "#706E68";
-  ctx.font = `500 ${Math.round(w * 0.019)}px ${MONO}`;
-  ctx.textBaseline = "bottom";
-  ctx.textAlign = "left";
-  ctx.fillText("PLINTH EDITION", pad, h - pad);
-  ctx.textAlign = "right";
-  ctx.fillText("PLATE II", w - pad, h - pad);
-  addSubtleGrain(ctx, w, h, opts.seed, 0.02);
-}
-
-function drawArchivalColorChart(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  opts: DemoArtworkOptions,
-): void {
-  const pad = Math.round(Math.min(w, h) * 0.075);
-  ctx.fillStyle = "#F5F3EC";
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.fillStyle = "#181816";
-  ctx.font = `600 ${Math.round(h * 0.032)}px ${MONO}`;
-  ctx.textBaseline = "top";
-  ctx.textAlign = "left";
-  ctx.fillText("INK CALIBRATION — LINEAR SRGB", pad, pad * 0.85);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#5D5C57";
-  ctx.fillText(`PATCH 0${opts.variant}`, w - pad, pad * 0.85);
-
-  const swatches: Array<[string, string]> = [
-    ["CARBON", "#1B1C1E"],
-    ["UMBER", "#5E5146"],
-    ["TERRACOTTA", "#B4533A"],
-    ["OCHRE", "#C5993E"],
-    ["SAGE", "#5D7366"],
-    ["COBALT", "#3A556D"],
+  const entries: Array<[string, string, string]> = [
+    ["I", "Stoneware Vessel", "Matte Clay"],
+    ["II", "Material Study", "Twelve Specimens"],
+    ["III", "Magnolia Branch", "Dried Flora"],
+    ["IV", "Courtyard Light", "Cast Concrete"],
+    ["V", "Honed Limestone", "Fluted Detail"],
   ];
 
-  const gap = Math.round(w * 0.018);
-  const availW = w - pad * 2 - gap * (swatches.length - 1);
-  const sw = availW / swatches.length;
-  const sy = pad * 2.0;
-  const sh = h * 0.44;
+  const startY = Math.round(h * 0.27);
+  const rowH = Math.round(h * 0.112);
 
-  swatches.forEach(([label, hex], i) => {
-    const x = pad + i * (sw + gap);
-    ctx.fillStyle = hex;
-    ctx.fillRect(x, sy, sw, sh);
-    ctx.fillStyle = "#2A2A27";
-    ctx.font = `500 ${Math.round(h * 0.022)}px ${MONO}`;
+  entries.forEach(([num, title, note], i) => {
+    const y = startY + i * rowH;
+    ctx.fillStyle = "rgba(30, 29, 26, 0.13)";
+    ctx.fillRect(padX, y, w - padX * 2, 1.5);
+
+    const textY = y + Math.round(rowH * 0.34);
+    ctx.font = `400 ${Math.round(h * 0.032)}px ${SERIF}`;
     ctx.textAlign = "left";
-    ctx.fillText(label, x, sy + sh + h * 0.024);
+    ctx.fillStyle = "#76726A";
+    ctx.fillText(num, padX, textY);
+
+    ctx.font = `400 ${Math.round(h * 0.036)}px ${SANS}`;
+    ctx.fillStyle = "#1E1D1B";
+    ctx.fillText(title, padX + Math.round(w * 0.095), textY - 1);
+
+    ctx.font = `400 ${Math.round(h * 0.029)}px ${SANS}`;
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#6F6C65";
+    ctx.fillText(note, w - padX, textY + 1);
   });
 
-  // 8-step neutral reflectance wedge
-  const steps = 8;
-  const wy = h * 0.76;
-  const wh = h * 0.12;
-  const ww = (w - pad * 2) / steps;
-  for (let i = 0; i < steps; i++) {
-    const v = Math.round(24 + (i / (steps - 1)) * 212);
-    ctx.fillStyle = `rgb(${v},${v},${Math.max(0, v - 3)})`;
-    ctx.fillRect(pad + i * ww, wy, ww + 0.5, wh);
-  }
-  ctx.strokeStyle = "rgba(20,20,18,0.18)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(pad, wy, w - pad * 2, wh);
-  addSubtleGrain(ctx, w, h, opts.seed, 0.02);
+  ctx.fillStyle = "rgba(30, 29, 26, 0.13)";
+  ctx.fillRect(padX, startY + entries.length * rowH, w - padX * 2, 1.5);
+
+  addPaperFiber(ctx, w, h, opts.seed, 0.012);
+}
+
+function drawNeutralMonolithFallback(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  opts: DemoArtworkOptions,
+): void {
+  const palettes = [
+    { bg: "#F4F3EE", tone: "#D8D3C8", ink: "#242320", caption: "PLATE I" },
+    { bg: "#F4F3EE", tone: "#C9C6BE", ink: "#242320", caption: "PLATE II" },
+    { bg: "#F4F3EE", tone: "#CEC4B8", ink: "#242320", caption: "PLATE III" },
+  ];
+  const p = palettes[Math.abs(opts.variant - 1) % palettes.length]!;
+  ctx.fillStyle = opts.paperHex || p.bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const mw = Math.round(w * 0.56);
+  const mh = Math.round(h * 0.52);
+  const mx = Math.round((w - mw) * 0.5);
+  const my = Math.round((h - mh) * 0.48);
+
+  const grad = ctx.createLinearGradient(mx, my, mx + mw, my + mh);
+  grad.addColorStop(0, p.tone);
+  grad.addColorStop(1, "#ECE9E2");
+  ctx.fillStyle = grad;
+  ctx.fillRect(mx, my, mw, mh);
+
+  ctx.fillStyle = "#76726A";
+  ctx.font = `400 ${Math.round(Math.min(w, h) * 0.024)}px ${SANS}`;
+  ctx.textBaseline = "top";
+  drawTrackedText(ctx, p.caption, w * 0.5, my + mh + Math.round(h * 0.055), 3.0, "center");
+
+  addPaperFiber(ctx, w, h, opts.seed, 0.014);
+}
+
+function drawArchivalSwatchesFallback(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  opts: DemoArtworkOptions,
+): void {
+  ctx.fillStyle = opts.paperHex || "#F4F3EE";
+  ctx.fillRect(0, 0, w, h);
+
+  const tones = ["#E6E2D8", "#C8C1B4", "#9E9688", "#6B645B", "#3B3630", "#1E1D1B"];
+  const padX = Math.round(w * 0.14);
+  const gap = Math.round(w * 0.022);
+  const cols = tones.length;
+  const sw = (w - padX * 2 - gap * (cols - 1)) / cols;
+  const sh = Math.round(h * 0.34);
+  const sy = Math.round((h - sh) * 0.5);
+
+  tones.forEach((hex, i) => {
+    ctx.fillStyle = hex;
+    ctx.fillRect(padX + i * (sw + gap), sy, sw, sh);
+  });
+
+  addPaperFiber(ctx, w, h, opts.seed, 0.012);
+}
+
+function drawBlankStock(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  opts: DemoArtworkOptions,
+): void {
+  ctx.fillStyle = opts.paperHex || "#EEECE6";
+  ctx.fillRect(0, 0, w, h);
+  addPaperFiber(ctx, w, h, opts.seed, 0.011);
+
+  // Subtle book folio number tucked quietly near the outer lower margin
+  const padX = Math.round(w * 0.09);
+  const padY = Math.round(h * 0.095);
+  const folio = String(opts.variant).padStart(2, "0");
+  ctx.fillStyle = "rgba(42, 40, 36, 0.24)";
+  ctx.font = `400 ${Math.round(Math.min(w, h) * 0.026)}px ${SANS}`;
+  ctx.textBaseline = "bottom";
+  drawTrackedText(ctx, folio, w - padX, h - padY, 1.8, "right");
 }
 
 function drawOrientationCheck(
@@ -599,30 +371,39 @@ function drawOrientationCheck(
   opts: DemoArtworkOptions,
 ): void {
   const isBack = opts.face === "back";
-  ctx.fillStyle = isBack ? "#EAE6DC" : "#F7F6F1";
+  ctx.fillStyle = isBack ? "#F1EFE9" : "#F6F5F0";
   ctx.fillRect(0, 0, w, h);
 
-  const pad = Math.round(Math.min(w, h) * 0.06);
-  ctx.strokeStyle = isBack ? "#3A556D" : "#181816";
-  ctx.lineWidth = Math.max(3, Math.min(w, h) * 0.008);
-  ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+  const border = Math.max(8, Math.round(Math.min(w, h) * 0.032));
+  ctx.strokeStyle = isBack ? "#5B6470" : "#1C1B19";
+  ctx.lineWidth = border;
+  ctx.strokeRect(border * 0.5, border * 0.5, w - border, h - border);
 
-  // Big asymmetric "R" to make any mirror inversion immediately obvious
-  ctx.fillStyle = isBack ? "#2B4660" : "#161719";
+  ctx.fillStyle = isBack ? "#5B6470" : "#1C1B19";
+  ctx.font = `600 ${Math.round(Math.min(w, h) * 0.04)}px ${MONO}`;
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.fillText("TL (0,0)", border * 1.6, border * 1.4);
+  ctx.textAlign = "right";
+  ctx.fillText("TR (1,0)", w - border * 1.6, border * 1.4);
+  ctx.textBaseline = "bottom";
+  ctx.textAlign = "left";
+  ctx.fillText("BL (0,1)", border * 1.6, h - border * 1.4);
+  ctx.textAlign = "right";
+  ctx.fillText("BR (1,1)", w - border * 1.6, h - border * 1.4);
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `800 ${Math.round(Math.min(w, h) * 0.46)}px ${SANS}`;
-  ctx.fillText("R", w * 0.5, h * 0.52);
-
-  ctx.font = `700 ${Math.round(Math.min(w, h) * 0.055)}px ${MONO}`;
-  ctx.textBaseline = "top";
-  ctx.fillText(`${opts.slotLabel.toUpperCase()} · ${opts.face.toUpperCase()}`, w * 0.5, pad * 1.45);
-
-  ctx.font = `600 ${Math.round(Math.min(w, h) * 0.042)}px ${MONO}`;
-  ctx.textBaseline = "bottom";
-  ctx.fillText("LEFT  --->  RIGHT   |   TOP ^", w * 0.5, h - pad * 1.35);
+  ctx.font = `700 ${Math.round(Math.min(w, h) * 0.14)}px ${SANS}`;
+  ctx.fillText(`${opts.face.toUpperCase()} ${opts.variant}`, w * 0.5, h * 0.46);
+  ctx.font = `500 ${Math.round(Math.min(w, h) * 0.042)}px ${MONO}`;
+  ctx.fillText("TOP ↑  READABLE  →", w * 0.5, h * 0.60);
 }
 
+/**
+ * Render clean CC0 archival editorial typography for slots without a bundled photograph
+ * or when an orientation/fallback mode is requested.
+ */
 export function renderDemoArtwork(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -632,42 +413,32 @@ export function renderDemoArtwork(
   ctx.save();
   ctx.clearRect(0, 0, width, height);
 
-  if (opts.kind === "blank-stock") {
-    ctx.fillStyle = opts.paperHex;
-    ctx.fillRect(0, 0, width, height);
-    addSubtleGrain(ctx, width, height, opts.seed, 0.014);
-    ctx.restore();
-    return;
-  }
-
   if (opts.kind === "orientation-check") {
     drawOrientationCheck(ctx, width, height, opts);
     ctx.restore();
     return;
   }
 
-  const isPortrait = height > width * 1.15;
+  if (opts.kind === "blank-stock") {
+    drawBlankStock(ctx, width, height, opts);
+    ctx.restore();
+    return;
+  }
 
-  if (opts.kind === "swiss-grid") {
-    if (isPortrait) {
-      drawPleatedRibbonPortrait(ctx, width, height, opts);
-    } else if (opts.variant === 4) {
-      drawBronzeColophonPanel(ctx, width, height, opts);
-    } else {
-      drawSwissCoverPanel(ctx, width, height, opts);
-    }
-  } else if (opts.kind === "geo-poster") {
-    if (isPortrait) {
-      drawSculpturalMassPortrait(ctx, width, height, opts);
-    } else {
-      drawObsidianArchPanel(ctx, width, height, opts);
-    }
+  if (opts.slotId === "front-1") {
+    drawIntroEssayPanel(ctx, width, height, opts);
+  } else if (opts.slotId === "front-2") {
+    drawWordmarkPlate(ctx, width, height, opts);
+  } else if (opts.slotId === "front-4") {
+    drawColophonPanel(ctx, width, height, opts);
+  } else if (opts.slotId === "front-6") {
+    drawPlateIndexPanel(ctx, width, height, opts);
+  } else if (opts.kind === "color-chart") {
+    drawArchivalSwatchesFallback(ctx, width, height, opts);
+  } else if (opts.kind === "swiss-grid") {
+    drawIntroEssayPanel(ctx, width, height, opts);
   } else {
-    if (isPortrait) {
-      drawSpecimenGridPortrait(ctx, width, height, opts);
-    } else {
-      drawArchivalColorChart(ctx, width, height, opts);
-    }
+    drawNeutralMonolithFallback(ctx, width, height, opts);
   }
 
   ctx.restore();

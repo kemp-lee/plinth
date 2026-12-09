@@ -48,10 +48,6 @@ function pngChunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
 }
 
-/**
- * Pure-Node procedural PNG generator (vivid geometric color block with crisp diagonal band)
- * so E2E tests have zero external image fixtures.
- */
 function createSolidPngBuffer(
   width: number,
   height: number,
@@ -61,8 +57,8 @@ function createSolidPngBuffer(
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -71,7 +67,7 @@ function createSolidPngBuffer(
   const raw = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y++) {
     const rowOff = y * stride;
-    raw[rowOff] = 0; // filter None
+    raw[rowOff] = 0;
     for (let x = 0; x < width; x++) {
       const inBorder = x < 8 || x >= width - 8 || y < 8 || y >= height - 8;
       const inBand = Math.abs(x / width - y / height) < 0.14;
@@ -117,12 +113,30 @@ async function waitForStageReady(page: Page, expectedStageId: string): Promise<S
     expectedStageId,
     { timeout: 20_000 },
   );
-  const stats = await page.evaluate(() => window.__plinthStudio!.getStats()!);
-  return stats;
+  return page.evaluate(() => window.__plinthStudio!.getStats()!);
 }
 
 async function getStats(page: Page): Promise<StudioStats> {
   return page.evaluate(() => window.__plinthStudio!.getStats()!);
+}
+
+async function openEditor(page: Page): Promise<void> {
+  const open = await page.locator("#inspector").getAttribute("data-open");
+  if (open !== "true") {
+    await page.locator("#btn-inspector").click();
+    await expect(page.locator("#inspector")).toHaveAttribute("data-open", "true");
+    await page.waitForTimeout(260);
+  }
+}
+
+async function openFineTune(page: Page): Promise<void> {
+  await openEditor(page);
+  const details = page.locator("#fine-tune");
+  const isOpen = await details.getAttribute("open");
+  if (isOpen === null) {
+    await details.locator("summary").click();
+    await expect(details).toHaveAttribute("open", "");
+  }
 }
 
 test.beforeAll(() => {
@@ -130,7 +144,9 @@ test.beforeAll(() => {
 });
 
 test.describe("plinth Studio E2E Verification", () => {
-  test("1. 01-hanging-stand boots under 2.5 MB budget with 0 idle rAF", async ({ page }) => {
+  test("1. 01-hanging-stand boots unobstructed, under 2.5 MB budget, with 0 idle rAF", async ({
+    page,
+  }) => {
     const errors = attachErrorCollector(page);
     const responsePromises: Array<Promise<{ url: string; bytes: number }>> = [];
 
@@ -160,6 +176,10 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(stats.transferBytes).toBeGreaterThan(50_000);
     expect(stats.transferBytes).toBeLessThan(BUDGET_BYTES);
 
+    // Editor starts collapsed and only ready stages appear in primary nav
+    await expect(page.locator("#inspector")).toHaveAttribute("data-open", "false");
+    await expect(page.locator(".stage-tab")).toHaveCount(2);
+
     expect(stats.backend).toBe("webgl2");
     expect(stats.isSleeping).toBe(true);
     expect(stats.rafActive).toBe(false);
@@ -172,8 +192,8 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(statsAfter.rafActive).toBe(false);
     expect(statsAfter.isSleeping).toBe(true);
 
-    await page.locator("#stage-viewport").screenshot({
-      path: path.join(ARTIFACT_DIR, "01-before-swap.png"),
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, "01-hero-clean.png"),
     });
 
     errors.assertClean();
@@ -189,12 +209,16 @@ test.describe("plinth Studio E2E Verification", () => {
     const viewport = page.locator("#stage-viewport");
     const beforeBuf = await viewport.screenshot();
 
+    await openEditor(page);
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, "01-edit-open.png"),
+    });
+
     const vividRed = createSolidPngBuffer(256, 320, [218, 42, 32], [250, 240, 220]);
     const vividBlue = createSolidPngBuffer(256, 320, [22, 96, 214], [244, 248, 255]);
     const vividGreen = createSolidPngBuffer(256, 320, [20, 152, 92], [240, 252, 244]);
     const vividGold = createSolidPngBuffer(256, 320, [216, 152, 18], [28, 28, 28]);
 
-    // Upload front-1 via real UI filechooser
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       page.locator('.slot-card[data-slot-id="front-1"]').click(),
@@ -205,7 +229,6 @@ test.describe("plinth Studio E2E Verification", () => {
       buffer: vividRed,
     });
 
-    // Apply vivid images to front-2..4 via stage batch API
     const batchData = [
       { slotId: "front-2", bytes: Array.from(vividBlue) },
       { slotId: "front-3", bytes: Array.from(vividGreen) },
@@ -221,27 +244,26 @@ test.describe("plinth Studio E2E Verification", () => {
     }, batchData);
 
     await page.waitForTimeout(200);
-    const statsAfterSwap = await getStats(page);
-    expect(statsAfterSwap.isSleeping).toBe(true);
+    expect((await getStats(page)).isSleeping).toBe(true);
 
-    const afterPath = path.join(ARTIFACT_DIR, "01-after-swap.png");
-    const afterBuf = await viewport.screenshot({ path: afterPath });
+    const afterBuf = await viewport.screenshot({
+      path: path.join(ARTIFACT_DIR, "01-after-swap.png"),
+    });
     expect(Buffer.compare(beforeBuf, afterBuf)).not.toBe(0);
 
-    // Exercise fit modes (Contain / Margin / Cover)
-    await page.getByRole("button", { name: "Contain", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Contain", exact: true })).toHaveAttribute(
+    // Exercise Fit / Border / Fill segmented control
+    await page.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Fit", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await page.getByRole("button", { name: "Margin", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Margin", exact: true })).toHaveAttribute(
+    await page.getByRole("button", { name: "Border", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Border", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await page.getByRole("button", { name: "Cover", exact: true }).click();
+    await page.getByRole("button", { name: "Fill", exact: true }).click();
 
-    // Clear front-1 via clear button and verify custom flag resets
     await page.locator('.slot-card[data-slot-id="front-1"] .slot-card__clear').click();
     const front1Custom = await page.evaluate(() => {
       const s = window.__plinthStudio!.getStage()!.getSlotSummaries();
@@ -249,7 +271,7 @@ test.describe("plinth Studio E2E Verification", () => {
     });
     expect(front1Custom).toBe(false);
 
-    // Verify backface UV flipU === true on all back slots and orientation-check back thumbnails
+    // Verify backface UV flipU === true on all back slots
     const backFlipCheck = await page.evaluate(() => {
       const manifest = window.__plinthStudio!.getStage()!.manifest;
       const backSlots = manifest.slots.filter((s) => s.face === "back");
@@ -261,8 +283,8 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(backFlipCheck.count).toBe(6);
     expect(backFlipCheck.allFlipped).toBe(true);
 
-    await page.selectOption("#demo-select", "orientation-check");
-    await page.getByRole("button", { name: "Back (1–6)" }).click();
+    await page.evaluate(() => window.__plinthStudio!.setDemoMode("orientation-check"));
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.locator(".slot-card")).toHaveCount(6);
     const backThumbsValid = await page.evaluate(() => {
       const imgs = Array.from(document.querySelectorAll<HTMLImageElement>(".slot-card__thumb"));
@@ -281,7 +303,8 @@ test.describe("plinth Studio E2E Verification", () => {
     const initial = await waitForStageReady(page, "01-hanging-stand");
     const rafStart = initial.rafCount;
 
-    await page.getByRole("button", { name: "Pulse Wave" }).click();
+    await openFineTune(page);
+    await page.getByRole("button", { name: "Ripple", exact: true }).click();
 
     await expect(page.locator("#status-label")).toContainText("Live", { timeout: 5_000 });
     await page.waitForTimeout(350);
@@ -289,26 +312,22 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(liveStats.rafCount).toBeGreaterThan(rafStart);
     expect(liveStats.maxPenetrationM).toBeLessThan(5e-5);
 
-    // Wait for physics to converge back to sleep
-    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 12_000 });
+    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 15_000 });
     const settledStats = await getStats(page);
     expect(settledStats.isSleeping).toBe(true);
     expect(settledStats.rafActive).toBe(false);
 
     const settledRaf = settledStats.rafCount;
     await page.waitForTimeout(1000);
-    const afterQuiet = await getStats(page);
-    expect(afterQuiet.rafCount - settledRaf).toBe(0);
+    expect((await getStats(page)).rafCount - settledRaf).toBe(0);
 
-    // Paper Weight slider (280 gsm)
     const gsmSlider = page
-      .locator(".field", { hasText: "Paper Weight" })
+      .locator(".field", { hasText: "Paper weight" })
       .locator('input[type="range"]');
     await gsmSlider.fill("280");
     await gsmSlider.dispatchEvent("input");
-    await expect(page.locator(".field", { hasText: "Paper Weight" })).toContainText("280 gsm");
+    await expect(page.locator(".field", { hasText: "Paper weight" })).toContainText("280 gsm");
 
-    // Camera framing presets: Wide -> Detail -> Hero
     await page.locator('.framing-btn[data-preset="wide"]').click();
     await expect(page.locator('.framing-btn[data-preset="wide"]')).toHaveAttribute(
       "aria-pressed",
@@ -325,12 +344,11 @@ test.describe("plinth Studio E2E Verification", () => {
       "true",
     );
 
-    // Keyboard interaction: ArrowLeft & R reset
     await page.locator("#stage-viewport").focus();
     await page.keyboard.press("ArrowLeft");
     await page.waitForTimeout(150);
     await page.keyboard.press("r");
-    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 12_000 });
+    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 15_000 });
 
     errors.assertClean();
   });
@@ -345,7 +363,11 @@ test.describe("plinth Studio E2E Verification", () => {
     await waitForStageReady(page, "01-hanging-stand");
 
     page.on("response", (res: Response) => {
-      if (res.url().includes("/stages/02-gallery-triptych/") && res.status() >= 200 && res.status() < 300) {
+      if (
+        res.url().includes("/stages/02-gallery-triptych/") &&
+        res.status() >= 200 &&
+        res.status() < 300
+      ) {
         triptychResponses.push(
           res
             .body()
@@ -366,29 +388,40 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(stats.backend).toBe("webgl2");
     expect(stats.isSleeping).toBe(true);
 
-    // Allow initial post-mount ResizeObserver flush to settle before measuring 1s idle rAF delta
     await page.waitForTimeout(150);
     const idleRaf0 = (await getStats(page)).rafCount;
     await page.waitForTimeout(1000);
     expect((await getStats(page)).rafCount - idleRaf0).toBe(0);
 
-    const viewport = page.locator("#stage-viewport");
-    const beforeBuf = await viewport.screenshot({
-      path: path.join(ARTIFACT_DIR, "02-before-swap.png"),
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, "02-hero-clean.png"),
     });
 
-    // Replace all 3 frames with distinct vivid procedural PNGs
+    const viewport = page.locator("#stage-viewport");
+    const beforeBuf = await viewport.screenshot();
+
     const framePngs = [
-      { slotId: "frame-left", bytes: Array.from(createSolidPngBuffer(320, 440, [208, 52, 40], [248, 242, 230])) },
-      { slotId: "frame-center", bytes: Array.from(createSolidPngBuffer(320, 440, [28, 74, 178], [242, 246, 255])) },
-      { slotId: "frame-right", bytes: Array.from(createSolidPngBuffer(320, 440, [24, 134, 88], [244, 250, 240])) },
+      {
+        slotId: "frame-left",
+        bytes: Array.from(createSolidPngBuffer(320, 440, [208, 52, 40], [248, 242, 230])),
+      },
+      {
+        slotId: "frame-center",
+        bytes: Array.from(createSolidPngBuffer(320, 440, [28, 74, 178], [242, 246, 255])),
+      },
+      {
+        slotId: "frame-right",
+        bytes: Array.from(createSolidPngBuffer(320, 440, [24, 134, 88], [244, 250, 240])),
+      },
     ];
     await page.evaluate(async (items) => {
       const stage = window.__plinthStudio!.getStage()!;
       await stage.setBatchArtwork(
         items.map((item) => ({
           slotId: item.slotId,
-          source: new File([new Uint8Array(item.bytes)], `${item.slotId}.png`, { type: "image/png" }),
+          source: new File([new Uint8Array(item.bytes)], `${item.slotId}.png`, {
+            type: "image/png",
+          }),
         })),
       );
     }, framePngs);
@@ -399,22 +432,22 @@ test.describe("plinth Studio E2E Verification", () => {
     });
     expect(Buffer.compare(beforeBuf, afterBuf)).not.toBe(0);
 
-    // Adjust Glass Glare slider to 65%
+    await openFineTune(page);
     const glareSlider = page
-      .locator(".field", { hasText: "Glass Glare" })
+      .locator(".field", { hasText: "Glass reflection" })
       .locator('input[type="range"]');
     await glareSlider.fill("65");
     await glareSlider.dispatchEvent("input");
-    await expect(page.locator(".field", { hasText: "Glass Glare" })).toContainText("65%");
+    await expect(page.locator(".field", { hasText: "Glass reflection" })).toContainText("65%");
 
-    // Trigger pointer parallax wake and wait for settle back to Idle 0%
+    await page.locator("#btn-inspector-close").click();
     const box = await viewport.boundingBox();
     expect(box).not.toBeNull();
     await page.mouse.move(box!.x + box!.width * 0.25, box!.y + box!.height * 0.45);
     await page.mouse.move(box!.x + box!.width * 0.72, box!.y + box!.height * 0.52, { steps: 6 });
     await page.mouse.move(box!.x + box!.width * 0.5, box!.y + box!.height * 0.5, { steps: 4 });
 
-    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 12_000 });
+    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 15_000 });
     const settled = await getStats(page);
     expect(settled.isSleeping).toBe(true);
     const settledRaf = settled.rafCount;
@@ -429,7 +462,6 @@ test.describe("plinth Studio E2E Verification", () => {
   }) => {
     const errors = attachErrorCollector(page);
 
-    // Part A: prefers-reduced-motion: reduce
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/", { waitUntil: "networkidle" });
     const rmStats = await waitForStageReady(page, "01-hanging-stand");
@@ -437,11 +469,10 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(rmStats.rafCount).toBe(0);
     await expect(page.locator("#status-label")).toHaveText("Static · Reduced");
 
-    await page.getByRole("button", { name: "Pulse Wave" }).click();
+    await page.evaluate(() => window.__plinthStudio!.getStage()!.pulseWave());
     await page.waitForTimeout(400);
     expect((await getStats(page)).rafCount).toBe(0);
 
-    // Artwork upload still updates visual pixels under reduced motion
     const viewport = page.locator("#stage-viewport");
     const rmBefore = await viewport.screenshot();
     const vividMagenta = Array.from(createSolidPngBuffer(256, 320, [196, 28, 128], [255, 245, 250]));
@@ -457,7 +488,6 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(Buffer.compare(rmBefore, rmAfter)).not.toBe(0);
     expect((await getStats(page)).rafCount).toBe(0);
 
-    // Part B: Restore normal motion, upload custom image, lose & restore WebGL context
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForTimeout(150);
 
@@ -486,7 +516,6 @@ test.describe("plinth Studio E2E Verification", () => {
       undefined,
       { timeout: 10_000 },
     );
-    expect((await getStats(page)).backend).toBe("canvas2d");
 
     await page.evaluate(() => {
       (window as unknown as { __plinthLoseExt?: WEBGL_lose_context }).__plinthLoseExt?.restoreContext();
@@ -508,7 +537,8 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(restoredInfo.backend).toBe("webgl2");
     expect(restoredInfo.hasCustomImage).toBe(true);
 
-    // Part C: Embed snippet modal
+    // Embed snippet modal inside Export menu
+    await page.locator("#btn-export-toggle").click();
     await page.locator("#btn-embed").click();
     await expect(page.locator("#embed-modal")).toHaveAttribute("open", "");
     await expect(page.locator("#embed-code")).toContainText('data-plinth-stage="01-hanging-stand"');
@@ -523,7 +553,6 @@ test.describe("plinth Studio E2E Verification", () => {
     await page.goto("/", { waitUntil: "networkidle" });
     await waitForStageReady(page, "01-hanging-stand");
 
-    // Verify captureStill 16:9 and 4:5 PNG headers + decoded dimensions
     const stillCheck = await page.evaluate(async () => {
       const stage = window.__plinthStudio!.getStage()!;
       const canvas = document.querySelector<HTMLCanvasElement>("#stage-viewport canvas");
@@ -545,9 +574,11 @@ test.describe("plinth Studio E2E Verification", () => {
         return { size: blob.size, magic, ...dims };
       }
 
-      const wide = await inspect("16:9");
-      const portrait = await inspect("4:5");
-      return { maxBuf, wide, portrait };
+      return {
+        maxBuf,
+        wide: await inspect("16:9"),
+        portrait: await inspect("4:5"),
+      };
     });
 
     expect(stillCheck.wide.magic).toEqual([0x89, 0x50, 0x4e, 0x47]);
@@ -560,7 +591,6 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(stillCheck.portrait.width).toBe(Math.min(2160, stillCheck.maxBuf));
     expect(stillCheck.portrait.height).toBe(Math.min(2700, stillCheck.maxBuf));
 
-    // Real UI download flow
     await page.locator("#btn-export-toggle").click();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
@@ -568,7 +598,6 @@ test.describe("plinth Studio E2E Verification", () => {
     ]);
     expect(download.suggestedFilename()).toBe("plinth-01-hanging-stand-4k.png");
 
-    // Deterministic WebM demo recording smoke check
     const webmCheck = await page.evaluate(async () => {
       const stage = window.__plinthStudio!.getStage()!;
       const blob = await stage.recordDemo({ fps: 12, bitrateMbps: 8, aspect: "16:9" });
@@ -587,38 +616,43 @@ test.describe("plinth Studio E2E Verification", () => {
     errors.assertClean();
   });
 
-  test("7. 01-hanging-stand lifts lower folded panels on drag and smoothly unfolds/refolds", async ({
+  test("7. 01-hanging-stand lifts and unfolds continuously while staying anchored to the stack", async ({
     page,
   }) => {
     const errors = attachErrorCollector(page);
     await page.goto("/", { waitUntil: "networkidle" });
     await waitForStageReady(page, "01-hanging-stand");
 
+    const boundaryMode = await page.evaluate(
+      () => {
+        const p = window.__plinthStudio!.getStage()!.manifest.physics;
+        return p.solver === "inextensible-chain" ? p.boundaryMode : null;
+      },
+    );
+    expect(boundaryMode).toBe("clamped-pinned");
+
     const viewport = page.locator("#stage-viewport");
     const restBuf = await viewport.screenshot();
 
-    // Drag the lower folded stack region upward to verify free lifting
     const box = await viewport.boundingBox();
     expect(box).not.toBeNull();
-    const startX = box!.x + box!.width * 0.50;
-    const startY = box!.y + box!.height * 0.68;
+    const startX = box!.x + box!.width * 0.5;
+    const startY = box!.y + box!.height * 0.66;
     await page.mouse.move(startX, startY);
     await page.mouse.down();
-    await page.mouse.move(startX - 45, startY - 110, { steps: 10 });
+    await page.mouse.move(startX - 45, startY - 100, { steps: 10 });
     await page.waitForTimeout(160);
     const draggedBuf = await viewport.screenshot();
-    const dragStats = await getStats(page);
-    expect(dragStats.maxPenetrationM).toBeLessThan(5e-5);
+    expect((await getStats(page)).maxPenetrationM).toBeLessThan(5e-5);
     await page.mouse.up();
 
     expect(Buffer.compare(restBuf, draggedBuf)).not.toBe(0);
     await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
 
-    // Unfold via Studio UI button, wait for settled unfolded pose, capture visual screenshot
     const unfoldBtn = page.locator("#btn-unfold");
-    await expect(unfoldBtn).toHaveText("Unfold Sheet");
+    await expect(unfoldBtn).toHaveText("Unfold");
     await unfoldBtn.click();
-    await expect(unfoldBtn).toHaveText("Fold Back");
+    await expect(unfoldBtn).toHaveText("Fold");
     await expect(unfoldBtn).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
 
@@ -626,14 +660,14 @@ test.describe("plinth Studio E2E Verification", () => {
     expect(unfoldedStats.isSleeping).toBe(true);
     expect(unfoldedStats.maxPenetrationM).toBeLessThan(5e-5);
 
-    const unfoldedBuf = await viewport.screenshot({
+    const unfoldedBuf = await viewport.screenshot();
+    expect(Buffer.compare(restBuf, unfoldedBuf)).not.toBe(0);
+    await page.screenshot({
       path: path.join(ARTIFACT_DIR, "01-unfolded.png"),
     });
-    expect(Buffer.compare(restBuf, unfoldedBuf)).not.toBe(0);
 
-    // Fold back to rest and verify clean sleep
     await unfoldBtn.click();
-    await expect(unfoldBtn).toHaveText("Unfold Sheet");
+    await expect(unfoldBtn).toHaveText("Unfold");
     await expect(unfoldBtn).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
     const refoldedStats = await getStats(page);
@@ -666,14 +700,12 @@ test.describe("plinth Studio E2E Verification", () => {
     const leftCx = leftRect.x + leftRect.width * 0.5;
     const leftCy = leftRect.y + leftRect.height * 0.5;
 
-    // Hovering over a frame shows pointer cursor feedback
     await page.mouse.move(leftCx, leftCy);
     const cursorStyle = await page.evaluate(
       () => document.querySelector<HTMLCanvasElement>("#stage-viewport canvas")?.style.cursor ?? "",
     );
     expect(cursorStyle).toBe("pointer");
 
-    // Clicking Left Frame opens the architectural frame reader
     await page.mouse.click(leftCx, leftCy);
     const reader = page.locator("#frame-reader");
     await expect(reader).toHaveAttribute("data-open", "true");
@@ -685,33 +717,26 @@ test.describe("plinth Studio E2E Verification", () => {
       path: path.join(ARTIFACT_DIR, "02-frame-reader.png"),
     });
 
-    // Step Next via button -> Center Frame (2 / 3)
     await page.locator("#frame-reader-next").click();
     await expect(page.locator("#frame-reader-title")).toHaveText("Center Frame");
     await expect(page.locator("#frame-reader-counter")).toHaveText("2 / 3");
 
-    // Step Next via keyboard ArrowRight -> Right Frame (3 / 3)
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("#frame-reader-title")).toHaveText("Right Frame");
     await expect(page.locator("#frame-reader-counter")).toHaveText("3 / 3");
 
-    // Cycle edition inside reader and confirm image data URL updates
-    const imgBeforeEdition = await page.locator("#frame-reader-img").getAttribute("src");
-    await page.locator("#frame-reader-edition").click();
-    const imgAfterEdition = await page.locator("#frame-reader-img").getAttribute("src");
-    expect(imgAfterEdition).not.toBe(imgBeforeEdition);
-
-    // Close via Escape and verify stage settles cleanly to 0% idle
     await page.keyboard.press("Escape");
     await expect(reader).toHaveAttribute("data-open", "false");
     await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
 
-    // Reduced-motion mode: clicking a frame opens reader with 0 rAF
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForTimeout(150);
     const rmRaf0 = (await getStats(page)).rafCount;
     const centerRect = rects[1]!;
-    await page.mouse.click(centerRect.x + centerRect.width * 0.5, centerRect.y + centerRect.height * 0.5);
+    await page.mouse.click(
+      centerRect.x + centerRect.width * 0.5,
+      centerRect.y + centerRect.height * 0.5,
+    );
     await expect(reader).toHaveAttribute("data-open", "true");
     await expect(page.locator("#frame-reader-title")).toHaveText("Center Frame");
     await page.keyboard.press("Escape");

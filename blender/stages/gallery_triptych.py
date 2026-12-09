@@ -9,6 +9,7 @@ import numpy as np
 from mathutils import Vector
 
 from blender.core.atlas import (
+    add_micro_grain,
     calibrate_irradiance_scale,
     encode_irradiance_sqrt,
     image_datablock_topdown,
@@ -450,8 +451,8 @@ def bake_gallery_triptych(opts: BakeOptions) -> dict:
     print("[render] Rendering 02-gallery-triptych studio.webp (Hero 42mm)...")
     studio_tmp, studio_tmp_dir = render_beauty_temp_png(scene, hero_cam, preset.plate_samples)
     try:
-        studio_rgb = load_image_raw_topdown(studio_tmp)
-        save_webp_raw(studio_rgb, assets_dir / "studio.webp", quality=86)
+        studio_rgb = add_micro_grain(load_image_raw_topdown(studio_tmp), strength=0.0085, seed=201)
+        save_webp_raw(studio_rgb, assets_dir / "studio.webp", quality=88)
         if opts.debug_dir is not None:
             opts.debug_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(assets_dir / "studio.webp", opts.debug_dir / "02-studio-hero.webp")
@@ -459,7 +460,12 @@ def bake_gallery_triptych(opts: BakeOptions) -> dict:
         studio_tmp_dir.cleanup()
 
     print("[render] Rendering 02-gallery-triptych room.webp (Wide 29mm)...")
-    render_beauty_webp(scene, wide_cam, assets_dir / "room.webp", preset.plate_samples, quality=80)
+    room_tmp, room_tmp_dir = render_beauty_temp_png(scene, wide_cam, preset.plate_samples)
+    try:
+        room_rgb = add_micro_grain(load_image_raw_topdown(room_tmp), strength=0.008, seed=202)
+        save_webp_raw(room_rgb, assets_dir / "room.webp", quality=84)
+    finally:
+        room_tmp_dir.cleanup()
 
     # 6. Bake 3x1 inner-rabbet linear DIFFUSE irradiance atlas (irradiance.webp)
     print("[bake]   Baking 3x1 inner-rabbet linear DIFFUSE irradiance atlas...")
@@ -572,6 +578,11 @@ def bake_gallery_triptych(opts: BakeOptions) -> dict:
     }
     save_json_compact(rig_model, rig_dir / "model.json")
 
+    default_photos = {
+        "frame-left": "assets/artwork/frame-vessel.webp",
+        "frame-center": "assets/artwork/frame-materials.webp",
+        "frame-right": "assets/artwork/frame-branch.webp",
+    }
     aspect = round(PRINT_W / PRINT_H, 4)
     slots = [
         {
@@ -582,9 +593,14 @@ def bake_gallery_triptych(opts: BakeOptions) -> dict:
             "physicalSizeM": [round(PRINT_W, 4), round(PRINT_H, 4)],
             "atlas": {"group": "dedicated", "tileSizePx": [1536, 2160], "gutterPx": 0},
             "uvMapping": {"quadId": sid, "flipU": False, "flipV": False},
-            "defaultFit": "paper-margin",
-            "defaultMargin": 0.08,
-            "defaultDemoPreset": {"kind": demo_kind, "variant": variant, "seed": seed},
+            "defaultFit": "cover",
+            "defaultMargin": 0.0,
+            "defaultDemoPreset": {
+                "kind": demo_kind,
+                "variant": variant,
+                "seed": seed,
+                **({"imagePath": default_photos[sid]} if sid in default_photos else {}),
+            },
         }
         for sid, label, _, demo_kind, variant, seed in frame_specs
     ]
@@ -656,12 +672,12 @@ def bake_gallery_triptych(opts: BakeOptions) -> dict:
                 "detail": {"label": "Detail", "zoom": 1.48, "pan": [0.0, 0.0], "plateSource": "studio"},
             },
             "parallax": {
-                "maxShiftX_m": 0.18,
-                "maxShiftZ_m": 0.08,
-                "maxYawDeg": 4.5,
-                "maxPitchDeg": 2.5,
-                "dampingRatio": 0.92,
-                "naturalFreqHz": 4.2,
+                "maxShiftX_m": 0.034,
+                "maxShiftZ_m": 0.014,
+                "maxYawDeg": 0.7,
+                "maxPitchDeg": 0.35,
+                "dampingRatio": 1.08,
+                "naturalFreqHz": 1.25,
             },
         },
         "lighting": {
@@ -678,7 +694,7 @@ def bake_gallery_triptych(opts: BakeOptions) -> dict:
             "maxIntensity": 0.85,
             "recessDepthM": round(abs(GLAZE_Y - PRINT_Y), 4),
             "frameDepthM": FRAME_DEPTH,
-            "parallaxGain": 0.45,
+            "parallaxGain": 0.88,
             "tintLinear": [0.97, 0.99, 0.985],
             "blurSpread": 0.0,
         },
@@ -698,8 +714,8 @@ def bake_gallery_triptych(opts: BakeOptions) -> dict:
         },
         "physics": {
             "solver": "rigid-parallax",
-            "dampingRatio": 0.92,
-            "naturalFreqHz": 4.2,
+            "dampingRatio": 1.08,
+            "naturalFreqHz": 1.25,
             "sleepPosEps": 0.00005,
             "sleepVelEps": 0.0002,
             "settleDurationS": 0.25,

@@ -10,7 +10,6 @@ import {
   type StageController,
   type StageRegistry,
   type StageStats,
-  type ToneStyle,
 } from "@plinth/stage-runtime";
 
 declare global {
@@ -36,7 +35,10 @@ function downloadBlob(blob: Blob, filename: string): void {
 }
 
 function isImageFile(file: File): boolean {
-  return /^image\/(png|jpe?g|webp|avif)$/i.test(file.type) || /\.(png|jpe?g|webp|avif)$/i.test(file.name);
+  return (
+    /^image\/(png|jpe?g|webp|avif)$/i.test(file.type) ||
+    /\.(png|jpe?g|webp|avif)$/i.test(file.name)
+  );
 }
 
 function stageAssetUrl(relPath: string): string {
@@ -55,94 +57,96 @@ async function bootStudio(): Promise<void> {
   const registry: StageRegistry = assertStageRegistry(await regRes.json());
   const readyStages = registry.stages.filter((s) => s.status === "ready");
   if (readyStages.length === 0) {
-    app.textContent = "No baked stages found in stages/registry.json.";
+    app.textContent = "No mockup stages available.";
     return;
   }
 
-  // Root layout
   app.innerHTML = `
     <div class="stage-viewport" id="stage-viewport"></div>
     <div class="stage-loader" id="stage-loader" data-visible="true">
-      <div class="stage-loader__pill" id="stage-loader-text">Loading Cycles stage…</div>
+      <div class="stage-loader__pill" id="stage-loader-text">Loading…</div>
     </div>
 
     <header class="topbar">
-      <div class="brand-pill">
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="2" y="11" width="12" height="3" fill="currentColor" />
-          <rect x="3.5" y="7" width="9" height="3" fill="currentColor" opacity="0.78" />
-          <rect x="5.5" y="2.5" width="5" height="3.5" fill="currentColor" opacity="0.52" />
-        </svg>
-        <span class="brand-pill__name">plinth</span>
-        <span class="brand-pill__badge">MIT</span>
-      </div>
+      <span class="wordmark">plinth</span>
 
-      <nav class="stage-switcher" id="stage-switcher" aria-label="Mockup Stage Series"></nav>
+      <nav class="stage-switcher" id="stage-switcher" aria-label="Mockup stages"></nav>
 
       <div class="topbar-actions">
-        <button type="button" class="btn" id="btn-inspector" aria-expanded="true">Controls</button>
-        <button type="button" class="btn" id="btn-embed">Embed</button>
+        <button type="button" class="btn" id="btn-inspector" aria-expanded="false">Edit</button>
         <button type="button" class="btn btn--primary" id="btn-export-toggle" aria-expanded="false">Export</button>
         <div class="export-menu" id="export-menu" data-open="false" role="menu">
-          <button type="button" class="export-menu__item" data-export="png-16-9">
-            <span>Export 4K Still</span>
-            <span class="export-menu__meta">16:9 PNG</span>
+          <button type="button" class="export-menu__item" data-export="png-16-9" role="menuitem">
+            <span>4K Photo</span>
+            <span class="export-menu__meta">16:9</span>
           </button>
-          <button type="button" class="export-menu__item" data-export="png-4-5">
-            <span>Export 4K Portrait</span>
-            <span class="export-menu__meta">4:5 PNG</span>
+          <button type="button" class="export-menu__item" data-export="png-4-5" role="menuitem">
+            <span>4K Portrait</span>
+            <span class="export-menu__meta">4:5</span>
           </button>
-          <button type="button" class="export-menu__item" data-export="webm-16-9">
-            <span>Record 60fps Demo</span>
-            <span class="export-menu__meta">16:9 WebM</span>
+          <button type="button" class="export-menu__item" data-export="webm-16-9" role="menuitem">
+            <span>Demo Video</span>
+            <span class="export-menu__meta">16:9</span>
           </button>
-          <button type="button" class="export-menu__item" data-export="webm-4-5">
-            <span>Record 60fps Portrait</span>
-            <span class="export-menu__meta">4:5 WebM</span>
+          <button type="button" class="export-menu__item" data-export="webm-4-5" role="menuitem">
+            <span>Demo Portrait</span>
+            <span class="export-menu__meta">4:5</span>
+          </button>
+          <span class="export-menu__sep" aria-hidden="true"></span>
+          <button type="button" class="export-menu__item" id="btn-embed" role="menuitem">
+            <span>Embed code…</span>
+            <span class="export-menu__meta">HTML</span>
           </button>
         </div>
       </div>
     </header>
 
-    <aside class="inspector" id="inspector" data-open="true" aria-label="Stage Controls">
+    <aside class="inspector" id="inspector" data-open="false" aria-label="Edit mockup">
       <div class="inspector__scroll" id="inspector-scroll"></div>
     </aside>
 
-    <div class="bottombar" id="bottombar">
-      <div class="framing-pills" id="framing-pills" role="group" aria-label="Camera Framing">
-        <button type="button" class="framing-btn" data-preset="wide" aria-pressed="false">Wide</button>
-        <button type="button" class="framing-btn" data-preset="hero" aria-pressed="true">Hero</button>
-        <button type="button" class="framing-btn" data-preset="detail" aria-pressed="false">Detail</button>
+    <span class="gesture-hint" id="interaction-hint" data-dismissed="false">Drag sheet to move</span>
+    <div class="bottom-dock" id="bottom-dock">
+      <div class="bottombar" id="bottombar">
+        <div class="framing-pills" id="framing-pills" role="group" aria-label="Camera framing">
+          <button type="button" class="framing-btn" data-preset="wide" aria-pressed="false">Wide</button>
+          <button type="button" class="framing-btn" data-preset="hero" aria-pressed="true">Hero</button>
+          <button type="button" class="framing-btn" data-preset="detail" aria-pressed="false">Detail</button>
+        </div>
+        <span class="bottombar__sep" id="dock-unfold-sep" aria-hidden="true"></span>
+        <button type="button" class="dock-action" id="btn-unfold" aria-pressed="false">Unfold</button>
       </div>
-      <span class="bottombar__sep" aria-hidden="true"></span>
-      <span class="bottombar__hint" id="interaction-hint">Drag sheet to flex · R to reset</span>
-      <span class="bottombar__sep" aria-hidden="true"></span>
-      <span class="status-chip" id="status-chip" data-awake="false">
-        <span class="status-chip__dot" aria-hidden="true"></span>
-        <span id="status-label">Idle · 0%</span>
-      </span>
     </div>
 
     <div class="drop-overlay" id="drop-overlay" data-active="false">
       <div class="drop-overlay__card">
-        <div class="drop-overlay__title">Drop artwork onto stage</div>
-        <div class="drop-overlay__sub" id="drop-overlay-sub">PNG, JPG, or WebP — batch upload supported</div>
+        <div class="drop-overlay__title">Drop images to replace</div>
+        <div class="drop-overlay__sub" id="drop-overlay-sub">PNG, JPG, or WebP</div>
       </div>
     </div>
 
     <div class="rec-badge" id="rec-badge" data-active="false" role="status">
-      <span id="rec-text">REC 0.0s / 5.5s</span>
+      <span id="rec-text">0.0s / 5.5s</span>
       <div class="rec-badge__bar"><div class="rec-badge__fill" id="rec-fill"></div></div>
     </div>
 
     <div class="toast" id="toast" data-visible="false" role="status"></div>
+    <span class="sr-only" id="status-label">Idle · 0%</span>
     <div class="sr-only" id="aria-live" aria-live="polite"></div>
 
-    <div class="frame-reader" id="frame-reader" data-open="false" role="dialog" aria-modal="true" aria-labelledby="frame-reader-title" aria-hidden="true">
+    <div
+      class="frame-reader"
+      id="frame-reader"
+      data-open="false"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="frame-reader-title"
+      aria-hidden="true"
+    >
       <div class="frame-reader__backdrop" id="frame-reader-backdrop"></div>
       <div class="frame-reader__stage">
-        <button type="button" class="frame-reader__nav frame-reader__nav--prev" id="frame-reader-prev" aria-label="Previous frame">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        <button type="button" class="frame-reader__nav" id="frame-reader-prev" aria-label="Previous frame">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
         <figure class="frame-reader__artwork">
           <div class="frame-reader__frame">
@@ -154,14 +158,13 @@ async function bootStudio(): Promise<void> {
               <span class="frame-reader__counter" id="frame-reader-counter">1 / 3</span>
             </div>
             <div class="frame-reader__actions">
-              <button type="button" class="btn btn--sm btn--ghost" id="frame-reader-edition">Next Edition</button>
-              <button type="button" class="btn btn--sm btn--ghost" id="frame-reader-replace">Replace Artwork</button>
-              <button type="button" class="btn btn--sm btn--primary" id="frame-reader-close" aria-label="Close frame view">Close</button>
+              <button type="button" class="btn btn--soft btn--sm" id="frame-reader-replace">Replace</button>
+              <button type="button" class="btn btn--primary btn--sm" id="frame-reader-close" aria-label="Close frame view">Close</button>
             </div>
           </figcaption>
         </figure>
-        <button type="button" class="frame-reader__nav frame-reader__nav--next" id="frame-reader-next" aria-label="Next frame">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        <button type="button" class="frame-reader__nav" id="frame-reader-next" aria-label="Next frame">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
       </div>
     </div>
@@ -169,12 +172,12 @@ async function bootStudio(): Promise<void> {
     <dialog class="embed-modal" id="embed-modal">
       <div class="embed-modal__body">
         <div class="embed-modal__head">
-          <h2 class="embed-modal__title">Embed Stage Snippet</h2>
-          <button type="button" class="btn btn--sm btn--ghost" id="embed-close">Close</button>
+          <h2 class="embed-modal__title">Embed code</h2>
+          <button type="button" class="icon-close" id="embed-close" aria-label="Close">×</button>
         </div>
         <pre class="embed-modal__code" id="embed-code"></pre>
         <div class="embed-modal__foot">
-          <button type="button" class="btn btn--sm btn--primary" id="embed-copy">Copy Snippet</button>
+          <button type="button" class="btn btn--primary btn--sm" id="embed-copy">Copy</button>
         </div>
       </div>
     </dialog>
@@ -191,8 +194,9 @@ async function bootStudio(): Promise<void> {
   const btnExportToggle = document.getElementById("btn-export-toggle") as HTMLButtonElement;
   const exportMenu = document.getElementById("export-menu") as HTMLDivElement;
   const framingPills = document.getElementById("framing-pills") as HTMLDivElement;
+  const dockUnfoldSep = document.getElementById("dock-unfold-sep") as HTMLSpanElement;
+  const btnUnfold = document.getElementById("btn-unfold") as HTMLButtonElement;
   const interactionHint = document.getElementById("interaction-hint") as HTMLSpanElement;
-  const statusChip = document.getElementById("status-chip") as HTMLSpanElement;
   const statusLabel = document.getElementById("status-label") as HTMLSpanElement;
   const dropOverlay = document.getElementById("drop-overlay") as HTMLDivElement;
   const dropOverlaySub = document.getElementById("drop-overlay-sub") as HTMLDivElement;
@@ -212,17 +216,24 @@ async function bootStudio(): Promise<void> {
   const frameReaderCounter = document.getElementById("frame-reader-counter") as HTMLSpanElement;
   const frameReaderPrev = document.getElementById("frame-reader-prev") as HTMLButtonElement;
   const frameReaderNext = document.getElementById("frame-reader-next") as HTMLButtonElement;
-  const frameReaderEdition = document.getElementById("frame-reader-edition") as HTMLButtonElement;
   const frameReaderReplace = document.getElementById("frame-reader-replace") as HTMLButtonElement;
   const frameReaderClose = document.getElementById("frame-reader-close") as HTMLButtonElement;
 
-  // Collapse inspector automatically on narrow screens
-  let inspectorOpen = window.innerWidth > 900;
-  const syncInspector = () => {
-    inspector.dataset.open = String(inspectorOpen);
-    btnInspector.setAttribute("aria-expanded", String(inspectorOpen));
+  let inspectorOpen = false;
+  const setInspectorOpen = (open: boolean) => {
+    inspectorOpen = open;
+    inspector.dataset.open = String(open);
+    btnInspector.setAttribute("aria-expanded", String(open));
   };
-  syncInspector();
+
+  const setExportOpen = (open: boolean) => {
+    exportMenu.dataset.open = String(open);
+    btnExportToggle.setAttribute("aria-expanded", String(open));
+  };
+
+  const dismissHint = () => {
+    interactionHint.dataset.dismissed = "true";
+  };
 
   let toastTimer = 0;
   const showToast = (msg: string) => {
@@ -232,7 +243,7 @@ async function bootStudio(): Promise<void> {
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => {
       toast.dataset.visible = "false";
-    }, 2600);
+    }, 2400);
   };
 
   let activeStage: StageController | null = null;
@@ -240,37 +251,26 @@ async function bootStudio(): Promise<void> {
   let activeFace: "front" | "back" = "front";
   let activeFit: FitMode = "cover";
   let activeMargin = 0.08;
-  let activeDemoMode: DemoPresetMode = "default";
   let activeGsm = 160;
   let activeStock: PaperStockId = "natural";
-  let activeTone: ToneStyle = "agx";
   let activeBreeze = false;
   let activeUnfolded = false;
   let focusedFrame: FocusedFrameInfo | null = null;
-  let unfoldBtnEl: HTMLButtonElement | null = null;
   let activeGlare = 0.38;
   let activePreset: CameraPresetId = "hero";
-  let activeExportAspect: "16:9" | "4:5" = "16:9";
   let loadEpoch = 0;
 
-  // Populate Stage Switcher
   const renderStageTabs = () => {
     switcher.replaceChildren();
-    for (const entry of registry.stages) {
+    for (const entry of readyStages) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "stage-tab";
-      btn.disabled = entry.status !== "ready";
       btn.setAttribute("aria-pressed", String(entry.id === activeStageId));
-      const idx = String(entry.seriesIndex).padStart(2, "0");
-      btn.innerHTML = `<span class="stage-tab__idx">${idx}</span><span>${entry.title}</span>${
-        entry.status === "planned" ? '<span class="stage-tab__soon">Soon</span>' : ""
-      }`;
-      if (entry.status === "ready") {
-        btn.addEventListener("click", () => {
-          if (entry.id !== activeStageId) void mountStage(entry.id);
-        });
-      }
+      btn.textContent = entry.title;
+      btn.addEventListener("click", () => {
+        if (entry.id !== activeStageId) void mountStage(entry.id);
+      });
       switcher.append(btn);
     }
   };
@@ -282,11 +282,11 @@ async function bootStudio(): Promise<void> {
   };
 
   const syncUnfoldButton = () => {
-    if (!unfoldBtnEl) return;
-    unfoldBtnEl.setAttribute("aria-pressed", String(activeUnfolded));
-    unfoldBtnEl.textContent = activeUnfolded ? "Fold Back" : "Unfold Sheet";
-    unfoldBtnEl.classList.toggle("btn--primary", activeUnfolded);
-    unfoldBtnEl.classList.toggle("btn--ghost", !activeUnfolded);
+    const supported = Boolean(activeStage?.manifest.capabilities.pointerDrag);
+    dockUnfoldSep.style.display = supported ? "" : "none";
+    btnUnfold.style.display = supported ? "" : "none";
+    btnUnfold.setAttribute("aria-pressed", String(activeUnfolded));
+    btnUnfold.textContent = activeUnfolded ? "Fold" : "Unfold";
   };
 
   const syncFrameReader = (frame: FocusedFrameInfo | null) => {
@@ -297,11 +297,11 @@ async function bootStudio(): Promise<void> {
       frameReader.setAttribute("aria-hidden", "true");
       return;
     }
+    dismissHint();
     frameReaderImg.src = frame.highResUrl;
     frameReaderImg.alt = frame.label;
     frameReaderTitle.textContent = frame.label;
     frameReaderCounter.textContent = `${frame.index + 1} / ${frame.totalFrames}`;
-    frameReaderEdition.style.display = frame.hasCustomImage ? "none" : "";
     frameReader.dataset.open = "true";
     frameReader.setAttribute("aria-hidden", "false");
     if (!wasOpen) {
@@ -309,13 +309,17 @@ async function bootStudio(): Promise<void> {
     }
   };
 
+  const shortSlotLabel = (label: string): string =>
+    label
+      .replace(/^Front Panel /, "")
+      .replace(/^Back Panel /, "")
+      .replace(/ Frame$/, "");
+
   const renderSlotGrid = (container: HTMLElement) => {
     if (!activeStage) return;
     const allSlots = activeStage.getSlotSummaries();
     const hasFrontBack = activeStage.manifest.capabilities.frontBackArtwork;
-    const visibleSlots = hasFrontBack
-      ? allSlots.filter((s) => s.face === activeFace)
-      : allSlots;
+    const visibleSlots = hasFrontBack ? allSlots.filter((s) => s.face === activeFace) : allSlots;
     const isPortrait = (visibleSlots[0]?.aspectRatio ?? 1) < 0.9;
 
     container.className = visibleSlots.length <= 3 ? "slot-grid" : "slot-grid slot-grid--2";
@@ -325,7 +329,7 @@ async function bootStudio(): Promise<void> {
       const card = document.createElement("div");
       card.className = "slot-card";
       card.dataset.slotId = slot.id;
-      card.title = `Drop or click to replace ${slot.label}`;
+      card.title = `Replace ${slot.label}`;
 
       const img = document.createElement("img");
       img.className = `slot-card__thumb${isPortrait ? " slot-card__thumb--portrait" : ""}`;
@@ -335,7 +339,7 @@ async function bootStudio(): Promise<void> {
 
       const label = document.createElement("span");
       label.className = "slot-card__label";
-      label.textContent = slot.label.replace(/^Front |^Back /, "");
+      label.textContent = shortSlotLabel(slot.label);
 
       card.append(img, label);
 
@@ -361,6 +365,7 @@ async function bootStudio(): Promise<void> {
           const file = input.files?.[0];
           if (!file || !activeStage) return;
           await activeStage.setArtwork(slot.id, file, { fit: activeFit, margin: activeMargin });
+          dismissHint();
           showToast(`Updated ${slot.label}`);
         };
         input.click();
@@ -382,7 +387,8 @@ async function bootStudio(): Promise<void> {
         const file = Array.from(ev.dataTransfer?.files ?? []).find(isImageFile);
         if (!file || !activeStage) return;
         await activeStage.setArtwork(slot.id, file, { fit: activeFit, margin: activeMargin });
-        showToast(`Applied ${file.name} to ${slot.label}`);
+        dismissHint();
+        showToast(`Updated ${slot.label}`);
       });
 
       container.append(card);
@@ -397,10 +403,18 @@ async function bootStudio(): Promise<void> {
     const cap = m.capabilities;
     inspectorScroll.replaceChildren();
 
-    // 1. Artwork section
-    const artSec = document.createElement("section");
-    artSec.className = "inspector__section";
-    artSec.innerHTML = `<div class="section-head"><span class="section-title">Artwork</span></div>`;
+    const head = document.createElement("div");
+    head.className = "sheet-head";
+    head.innerHTML = `<span class="sheet-title">Artwork</span>`;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "icon-close";
+    closeBtn.id = "btn-inspector-close";
+    closeBtn.setAttribute("aria-label", "Close editor");
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => setInspectorOpen(false));
+    head.append(closeBtn);
+    inspectorScroll.append(head);
 
     if (cap.frontBackArtwork) {
       const faceSeg = document.createElement("div");
@@ -409,7 +423,7 @@ async function bootStudio(): Promise<void> {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "seg-btn";
-        b.textContent = face === "front" ? "Front (1–6)" : "Back (1–6)";
+        b.textContent = face === "front" ? "Front" : "Back";
         b.setAttribute("aria-pressed", String(activeFace === face));
         b.addEventListener("click", () => {
           activeFace = face;
@@ -420,17 +434,21 @@ async function bootStudio(): Promise<void> {
         });
         faceSeg.append(b);
       }
-      artSec.append(faceSeg);
+      inspectorScroll.append(faceSeg);
     }
+
+    slotGridEl = document.createElement("div");
+    renderSlotGrid(slotGridEl);
+    inspectorScroll.append(slotGridEl);
 
     const uploadRow = document.createElement("div");
     uploadRow.className = "row-actions";
 
-    const batchBtn = document.createElement("button");
-    batchBtn.type = "button";
-    batchBtn.className = "btn btn--sm btn--ghost";
-    batchBtn.textContent = "Batch Upload";
-    batchBtn.addEventListener("click", () => {
+    const uploadBtn = document.createElement("button");
+    uploadBtn.type = "button";
+    uploadBtn.className = "btn btn--soft";
+    uploadBtn.textContent = "Upload images";
+    uploadBtn.addEventListener("click", () => {
       const input = document.createElement("input");
       input.type = "file";
       input.multiple = true;
@@ -442,14 +460,14 @@ async function bootStudio(): Promise<void> {
       };
       input.click();
     });
-    uploadRow.append(batchBtn);
+    uploadRow.append(uploadBtn);
 
     if (cap.stripSplit) {
       const stripBtn = document.createElement("button");
       stripBtn.type = "button";
-      stripBtn.className = "btn btn--sm btn--ghost";
-      stripBtn.textContent = "Full Strip";
-      stripBtn.title = "Slice one tall vertical image across all 6 panels";
+      stripBtn.className = "btn btn--soft";
+      stripBtn.textContent = "Split strip";
+      stripBtn.title = "Slice one vertical image across all 6 panels";
       stripBtn.addEventListener("click", () => {
         const input = document.createElement("input");
         input.type = "file";
@@ -461,22 +479,19 @@ async function bootStudio(): Promise<void> {
             fit: activeFit,
             margin: activeMargin,
           });
-          showToast(`Sliced strip onto ${activeFace} panels`);
+          dismissHint();
+          showToast(`Applied strip to ${activeFace}`);
         };
         input.click();
       });
       uploadRow.append(stripBtn);
     }
-    artSec.append(uploadRow);
+    inspectorScroll.append(uploadRow);
 
-    slotGridEl = document.createElement("div");
-    renderSlotGrid(slotGridEl);
-    artSec.append(slotGridEl);
-
-    // Fit mode segmented control
+    // Plain-language fit toggle: Fill / Fit / Border
     const fitField = document.createElement("div");
     fitField.className = "field";
-    fitField.innerHTML = `<div class="field__row"><span>Image Fit</span></div>`;
+    fitField.innerHTML = `<div class="field__row"><span>Fit</span></div>`;
     const fitSeg = document.createElement("div");
     fitSeg.className = "seg-control";
     const marginField = document.createElement("div");
@@ -487,9 +502,9 @@ async function bootStudio(): Promise<void> {
     };
 
     for (const [fitVal, label] of [
-      ["cover", "Cover"],
-      ["contain", "Contain"],
-      ["paper-margin", "Margin"],
+      ["cover", "Fill"],
+      ["contain", "Fit"],
+      ["paper-margin", "Border"],
     ] as const) {
       const b = document.createElement("button");
       b.type = "button";
@@ -507,14 +522,14 @@ async function bootStudio(): Promise<void> {
       fitSeg.append(b);
     }
     fitField.append(fitSeg);
-    artSec.append(fitField);
+    inspectorScroll.append(fitField);
 
     const marginLabelVal = document.createElement("span");
     marginLabelVal.className = "field__value";
     marginLabelVal.textContent = `${Math.round(activeMargin * 100)}%`;
     const marginRow = document.createElement("div");
     marginRow.className = "field__row";
-    marginRow.innerHTML = `<span>Paper Margin</span>`;
+    marginRow.innerHTML = `<span>Border size</span>`;
     marginRow.append(marginLabelVal);
     const marginSlider = document.createElement("input");
     marginSlider.type = "range";
@@ -530,42 +545,19 @@ async function bootStudio(): Promise<void> {
     });
     marginField.append(marginRow, marginSlider);
     updateMarginVisibility();
-    artSec.append(marginField);
+    inspectorScroll.append(marginField);
 
-    // Demo test-sheet preset selector
-    const demoField = document.createElement("div");
-    demoField.className = "field";
-    demoField.innerHTML = `<div class="field__row"><label for="demo-select">CC0 Test Sheet</label></div>`;
-    const demoSel = document.createElement("select");
-    demoSel.id = "demo-select";
-    demoSel.className = "select";
-    const demoOptions: Array<[DemoPresetMode, string]> = [
-      ["default", "Editorial Default"],
-      ["swiss-grid", "Swiss Typographic Grid"],
-      ["color-chart", "Archival Color Chart"],
-      ["geo-poster", "Geometric Poster"],
-      ["orientation-check", "UV / Orientation Check"],
-    ];
-    for (const [val, text] of demoOptions) {
-      const opt = document.createElement("option");
-      opt.value = val;
-      opt.textContent = text;
-      opt.selected = val === activeDemoMode;
-      demoSel.append(opt);
-    }
-    demoSel.addEventListener("change", () => {
-      activeDemoMode = demoSel.value as DemoPresetMode;
-      activeStage?.setDemoMode(activeDemoMode);
-    });
-    demoField.append(demoSel);
-    artSec.append(demoField);
+    // Progressive-disclosure fine-tune section (collapsed by default)
+    const details = document.createElement("details");
+    details.className = "fine-tune";
+    details.id = "fine-tune";
+    const summary = document.createElement("summary");
+    summary.className = "fine-tune__summary";
+    summary.innerHTML = `<span>Fine-tune</span><svg class="fine-tune__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
+    details.append(summary);
 
-    inspectorScroll.append(artSec);
-
-    // 2. Material & Motion section
-    const matSec = document.createElement("section");
-    matSec.className = "inspector__section";
-    matSec.innerHTML = `<div class="section-head"><span class="section-title">Material &amp; Motion</span></div>`;
+    const body = document.createElement("div");
+    body.className = "fine-tune__body";
 
     if (cap.paperWeight) {
       const gsmField = document.createElement("div");
@@ -575,7 +567,7 @@ async function bootStudio(): Promise<void> {
       gsmVal.textContent = `${activeGsm} gsm`;
       const gsmRow = document.createElement("div");
       gsmRow.className = "field__row";
-      gsmRow.innerHTML = `<span>Paper Weight</span>`;
+      gsmRow.innerHTML = `<span>Paper weight</span>`;
       gsmRow.append(gsmVal);
       const gsmSlider = document.createElement("input");
       gsmSlider.type = "range";
@@ -590,18 +582,17 @@ async function bootStudio(): Promise<void> {
         activeStage?.setPaperWeight(activeGsm);
       });
       gsmField.append(gsmRow, gsmSlider);
-      matSec.append(gsmField);
+      body.append(gsmField);
 
-      // Stock tint swatches
       const stockField = document.createElement("div");
       stockField.className = "field";
-      stockField.innerHTML = `<div class="field__row"><span>Paper Stock</span></div>`;
+      stockField.innerHTML = `<div class="field__row"><span>Paper tint</span></div>`;
       const swWrap = document.createElement("div");
       swWrap.className = "swatches";
       for (const [id, title, bg] of [
-        ["natural", "Natural White", "#F5F4EE"],
-        ["warm", "Warm Cotton", "#F5ECD7"],
-        ["cool", "Cool Uncoated", "#EDF2F7"],
+        ["natural", "Natural white", "#F4F3EE"],
+        ["warm", "Warm cotton", "#F4EAD5"],
+        ["cool", "Cool uncoated", "#ECF1F6"],
       ] as const) {
         const sw = document.createElement("button");
         sw.type = "button";
@@ -620,7 +611,7 @@ async function bootStudio(): Promise<void> {
         swWrap.append(sw);
       }
       stockField.append(swWrap);
-      matSec.append(stockField);
+      body.append(stockField);
     }
 
     if (cap.glassGlare && m.glazing) {
@@ -631,7 +622,7 @@ async function bootStudio(): Promise<void> {
       glVal.textContent = `${Math.round(activeGlare * 100)}%`;
       const glRow = document.createElement("div");
       glRow.className = "field__row";
-      glRow.innerHTML = `<span>Glass Glare</span>`;
+      glRow.innerHTML = `<span>Glass reflection</span>`;
       glRow.append(glVal);
       const glSlider = document.createElement("input");
       glSlider.type = "range";
@@ -646,45 +637,18 @@ async function bootStudio(): Promise<void> {
         activeStage?.setGlassGlare(activeGlare);
       });
       glField.append(glRow, glSlider);
-      matSec.append(glField);
+      body.append(glField);
     }
-
-    // Tone response toggle (AgX vs Vivid)
-    const toneField = document.createElement("div");
-    toneField.className = "field";
-    toneField.innerHTML = `<div class="field__row"><span>Tone Curve</span></div>`;
-    const toneSeg = document.createElement("div");
-    toneSeg.className = "seg-control";
-    for (const [val, label] of [
-      ["agx", "AgX Gallery"],
-      ["vivid", "Vivid Ink"],
-    ] as const) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "seg-btn";
-      b.textContent = label;
-      b.setAttribute("aria-pressed", String(activeTone === val));
-      b.addEventListener("click", () => {
-        activeTone = val;
-        toneSeg.querySelectorAll<HTMLButtonElement>(".seg-btn").forEach((el) => {
-          el.setAttribute("aria-pressed", String(el === b));
-        });
-        activeStage?.setToneStyle(val);
-      });
-      toneSeg.append(b);
-    }
-    toneField.append(toneSeg);
-    matSec.append(toneField);
 
     if (cap.breeze) {
       const breezeRow = document.createElement("div");
       breezeRow.className = "toggle-row";
-      breezeRow.innerHTML = `<span>Micro-Breeze</span>`;
+      breezeRow.innerHTML = `<span>Gentle breeze</span>`;
       const sw = document.createElement("button");
       sw.type = "button";
       sw.className = "switch";
       sw.setAttribute("role", "switch");
-      sw.setAttribute("aria-label", "Toggle Micro-Breeze");
+      sw.setAttribute("aria-label", "Toggle gentle breeze");
       sw.setAttribute("aria-checked", String(activeBreeze));
       sw.addEventListener("click", () => {
         activeBreeze = !activeBreeze;
@@ -692,87 +656,36 @@ async function bootStudio(): Promise<void> {
         activeStage?.setBreeze(activeBreeze);
       });
       breezeRow.append(sw);
-      matSec.append(breezeRow);
+      body.append(breezeRow);
     }
 
-    const motionBtns = document.createElement("div");
-    motionBtns.className = "row-actions";
-    unfoldBtnEl = null;
+    const utilRow = document.createElement("div");
+    utilRow.className = "row-actions";
     if (cap.pointerDrag) {
-      const unfoldBtn = document.createElement("button");
-      unfoldBtn.type = "button";
-      unfoldBtn.id = "btn-unfold";
-      unfoldBtn.className = "btn btn--sm btn--ghost";
-      unfoldBtn.title = "Smoothly lift and unfold the lower stacked panels (U)";
-      unfoldBtn.addEventListener("click", () => {
-        if (!activeStage) return;
-        activeStage.setUnfolded(!activeStage.isUnfolded());
+      const rippleBtn = document.createElement("button");
+      rippleBtn.type = "button";
+      rippleBtn.className = "btn btn--soft";
+      rippleBtn.textContent = "Ripple";
+      rippleBtn.addEventListener("click", () => {
+        dismissHint();
+        activeStage?.pulseWave();
       });
-      unfoldBtnEl = unfoldBtn;
-      syncUnfoldButton();
-      motionBtns.append(unfoldBtn);
-
-      const waveBtn = document.createElement("button");
-      waveBtn.type = "button";
-      waveBtn.className = "btn btn--sm btn--ghost";
-      waveBtn.textContent = "Pulse Wave";
-      waveBtn.addEventListener("click", () => activeStage?.pulseWave());
-      motionBtns.append(waveBtn);
+      utilRow.append(rippleBtn);
     }
     const resetBtn = document.createElement("button");
     resetBtn.type = "button";
-    resetBtn.className = "btn btn--sm btn--ghost";
-    resetBtn.textContent = cap.pointerParallax ? "Center View" : "Reset Pose";
+    resetBtn.className = "btn btn--soft";
+    resetBtn.textContent = cap.pointerParallax ? "Center view" : "Reset";
     resetBtn.addEventListener("click", () => {
       activeStage?.resetScene();
       activePreset = activeStage?.manifest.camera.defaultPreset ?? "hero";
       syncFramingButtons();
     });
-    motionBtns.append(resetBtn);
-    matSec.append(motionBtns);
+    utilRow.append(resetBtn);
+    body.append(utilRow);
 
-    inspectorScroll.append(matSec);
-
-    // 3. Export for X section
-    const expSec = document.createElement("section");
-    expSec.className = "inspector__section";
-    expSec.innerHTML = `<div class="section-head"><span class="section-title">Export for X</span></div>`;
-
-    const aspectSeg = document.createElement("div");
-    aspectSeg.className = "seg-control";
-    for (const asp of ["16:9", "4:5"] as const) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "seg-btn";
-      b.textContent = asp === "16:9" ? "16:9 Wide" : "4:5 Portrait";
-      b.setAttribute("aria-pressed", String(activeExportAspect === asp));
-      b.addEventListener("click", () => {
-        activeExportAspect = asp;
-        aspectSeg.querySelectorAll<HTMLButtonElement>(".seg-btn").forEach((el) => {
-          el.setAttribute("aria-pressed", String(el === b));
-        });
-      });
-      aspectSeg.append(b);
-    }
-    expSec.append(aspectSeg);
-
-    const expBtns = document.createElement("div");
-    expBtns.className = "row-actions";
-    const pngBtn = document.createElement("button");
-    pngBtn.type = "button";
-    pngBtn.className = "btn btn--sm btn--primary";
-    pngBtn.textContent = "4K PNG";
-    pngBtn.addEventListener("click", () => void runStillExport(activeExportAspect));
-
-    const webmBtn = document.createElement("button");
-    webmBtn.type = "button";
-    webmBtn.className = "btn btn--sm btn--ghost";
-    webmBtn.textContent = "60fps WebM";
-    webmBtn.addEventListener("click", () => void runVideoExport(activeExportAspect));
-
-    expBtns.append(pngBtn, webmBtn);
-    expSec.append(expBtns);
-    inspectorScroll.append(expSec);
+    details.append(body);
+    inspectorScroll.append(details);
   };
 
   const applyBatchFiles = async (files: File[]) => {
@@ -791,27 +704,26 @@ async function bootStudio(): Promise<void> {
       });
     }
     await activeStage.setBatchArtwork(entries);
-    showToast(`Applied ${count} image${count > 1 ? "s" : ""}`);
+    dismissHint();
+    showToast(`Updated ${count} ${count > 1 ? "images" : "image"}`);
   };
 
   const runStillExport = async (aspect: "16:9" | "4:5") => {
     if (!activeStage) return;
-    exportMenu.dataset.open = "false";
-    btnExportToggle.setAttribute("aria-expanded", "false");
+    setExportOpen(false);
     try {
       const blob = await activeStage.captureStill({ aspect, mimeType: "image/png" });
       const tag = aspect === "4:5" ? "4x5" : "4k";
       downloadBlob(blob, `plinth-${activeStage.manifest.id}-${tag}.png`);
-      showToast(`Saved ${aspect} 4K PNG`);
+      showToast(`Saved ${aspect} photo`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to export PNG");
+      showToast(err instanceof Error ? err.message : "Could not save photo");
     }
   };
 
   const runVideoExport = async (aspect: "16:9" | "4:5") => {
     if (!activeStage) return;
-    exportMenu.dataset.open = "false";
-    btnExportToggle.setAttribute("aria-expanded", "false");
+    setExportOpen(false);
     recBadge.dataset.active = "true";
     recFill.style.width = "0%";
     try {
@@ -820,15 +732,15 @@ async function bootStudio(): Promise<void> {
         bitrateMbps: 16,
         aspect,
         onProgress: (p, elapsed, total) => {
-          recText.textContent = `REC ${elapsed.toFixed(1)}s / ${total.toFixed(1)}s`;
+          recText.textContent = `${elapsed.toFixed(1)}s / ${total.toFixed(1)}s`;
           recFill.style.width = `${Math.round(p * 100)}%`;
         },
       });
       const tag = aspect === "4:5" ? "4x5" : "16x9";
       downloadBlob(blob, `plinth-${activeStage.manifest.id}-${tag}-60fps.webm`);
-      showToast("Saved 60fps WebM demo");
+      showToast("Saved demo video");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "WebM recording failed");
+      showToast(err instanceof Error ? err.message : "Could not record video");
     } finally {
       recBadge.dataset.active = "false";
     }
@@ -837,22 +749,17 @@ async function bootStudio(): Promise<void> {
   const buildEmbedSnippet = (): string => {
     const id = activeStage?.manifest.id ?? activeStageId;
     const cap = activeStage?.manifest.capabilities;
-    const attrs = [
-      `data-plinth-stage="${id}"`,
-      `data-plinth-preset="${activePreset}"`,
-    ];
+    const attrs = [`data-plinth-stage="${id}"`, `data-plinth-preset="${activePreset}"`];
     if (cap?.paperWeight) attrs.push(`data-plinth-gsm="${activeGsm}"`);
     if (cap?.breeze && activeBreeze) attrs.push(`data-plinth-breeze="true"`);
     if (cap?.glassGlare) attrs.push(`data-plinth-glare="${activeGlare.toFixed(2)}"`);
     return `<div\n  style="width:100%;aspect-ratio:16/9"\n  ${attrs.join("\n  ")}\n></div>\n<script type="module" src="https://unpkg.com/@plinth/stage-runtime/dist/embed.js"></script>`;
   };
 
-  const updateStatusChip = (stats: StageStats) => {
-    const awake = !stats.isSleeping;
-    statusChip.dataset.awake = String(awake);
+  const updateStatusLabel = (stats: StageStats) => {
     if (stats.reducedMotion) {
       statusLabel.textContent = "Static · Reduced";
-    } else if (awake) {
+    } else if (!stats.isSleeping) {
       statusLabel.textContent = "Live · 60fps";
     } else {
       statusLabel.textContent = "Idle · 0%";
@@ -860,7 +767,7 @@ async function bootStudio(): Promise<void> {
   };
 
   const mountStage = async (stageId: string) => {
-    const entry = registry.stages.find((s) => s.id === stageId);
+    const entry = readyStages.find((s) => s.id === stageId);
     if (!entry) return;
     const epoch = ++loadEpoch;
     activeStageId = stageId;
@@ -874,12 +781,9 @@ async function bootStudio(): Promise<void> {
 
     try {
       const controller = await createStage(viewport, stageAssetUrl(entry.manifest), {
-        onStats: updateStatusChip,
+        onStats: updateStatusLabel,
         onSlotsChange: () => {
           if (slotGridEl) renderSlotGrid(slotGridEl);
-          if (focusedFrame && activeStage) {
-            syncFrameReader(activeStage.getFocusedFrame());
-          }
         },
         onAnnounce: (msg) => {
           ariaLive.textContent = msg;
@@ -899,65 +803,82 @@ async function bootStudio(): Promise<void> {
 
       activeStage = controller;
       activeFace = "front";
-      activePreset = controller.manifest.camera.defaultPreset;
       activeFit = controller.manifest.slots[0]?.defaultFit ?? "cover";
       activeMargin = controller.manifest.slots[0]?.defaultMargin ?? 0.08;
-      activeDemoMode = "default";
+      activePreset = controller.manifest.camera.defaultPreset;
       activeGsm = controller.manifest.paper.defaultGsm;
       activeStock = "natural";
-      activeTone = "agx";
       activeBreeze = false;
       activeUnfolded = false;
       syncFrameReader(null);
       activeGlare = controller.manifest.glazing?.defaultIntensity ?? 0.38;
 
       interactionHint.textContent = controller.manifest.capabilities.pointerDrag
-        ? "Drag any panel to lift & unfold · U to unfold · R to reset"
-        : "Click any frame to inspect · Move cursor for gentle glare · R to center";
+        ? "Drag sheet to move"
+        : "Click a frame to view";
+      interactionHint.dataset.dismissed = "false";
       dropOverlaySub.textContent = controller.manifest.capabilities.frontBackArtwork
-        ? "Drop 1–6 images for active side (PNG / JPG / WebP)"
-        : "Drop 1–3 images for Left, Center, Right frames";
+        ? "Drop up to 6 images (PNG, JPG, WebP)"
+        : "Drop up to 3 images for the frames";
 
-      syncFramingButtons();
       renderInspector();
-      updateStatusChip(controller.getStats());
+      syncFramingButtons();
+      syncUnfoldButton();
+      updateStatusLabel(controller.getStats());
+      loader.dataset.visible = "false";
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to load stage");
-    } finally {
-      if (epoch === loadEpoch) {
-        loader.dataset.visible = "false";
-      }
+      loaderText.textContent = err instanceof Error ? err.message : "Failed to load stage";
     }
   };
 
-  // Global UI events
+  // Wire top & bottom bar controls
   btnInspector.addEventListener("click", () => {
-    inspectorOpen = !inspectorOpen;
-    syncInspector();
+    setExportOpen(false);
+    setInspectorOpen(!inspectorOpen);
   });
 
   btnExportToggle.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    const next = exportMenu.dataset.open !== "true";
-    exportMenu.dataset.open = String(next);
-    btnExportToggle.setAttribute("aria-expanded", String(next));
-  });
-
-  document.addEventListener("click", (ev) => {
-    if (!exportMenu.contains(ev.target as Node) && ev.target !== btnExportToggle) {
-      exportMenu.dataset.open = "false";
-      btnExportToggle.setAttribute("aria-expanded", "false");
-    }
+    const isOpen = exportMenu.dataset.open === "true";
+    setExportOpen(!isOpen);
   });
 
   exportMenu.querySelectorAll<HTMLButtonElement>("[data-export]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const action = btn.dataset.export;
-      if (action === "png-16-9") void runStillExport("16:9");
-      else if (action === "png-4-5") void runStillExport("4:5");
-      else if (action === "webm-16-9") void runVideoExport("16:9");
-      else if (action === "webm-4-5") void runVideoExport("4:5");
+      const mode = btn.dataset.export;
+      if (mode === "png-16-9") void runStillExport("16:9");
+      else if (mode === "png-4-5") void runStillExport("4:5");
+      else if (mode === "webm-16-9") void runVideoExport("16:9");
+      else if (mode === "webm-4-5") void runVideoExport("4:5");
     });
+  });
+
+  btnEmbed.addEventListener("click", () => {
+    setExportOpen(false);
+    embedCode.textContent = buildEmbedSnippet();
+    embedModal.showModal();
+  });
+  embedClose.addEventListener("click", () => embedModal.close());
+  embedModal.addEventListener("click", (ev) => {
+    if (ev.target === embedModal) embedModal.close();
+  });
+  embedCopy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(embedCode.textContent ?? "");
+      showToast("Copied embed code");
+    } catch {
+      showToast("Select and copy the snippet");
+    }
+  });
+
+  document.addEventListener("click", (ev) => {
+    if (
+      exportMenu.dataset.open === "true" &&
+      !exportMenu.contains(ev.target as Node) &&
+      ev.target !== btnExportToggle
+    ) {
+      setExportOpen(false);
+    }
   });
 
   framingPills.querySelectorAll<HTMLButtonElement>(".framing-btn").forEach((btn) => {
@@ -969,41 +890,19 @@ async function bootStudio(): Promise<void> {
     });
   });
 
-  btnEmbed.addEventListener("click", () => {
-    embedCode.textContent = buildEmbedSnippet();
-    embedModal.showModal();
-  });
-  embedClose.addEventListener("click", () => embedModal.close());
-  embedModal.addEventListener("click", (ev) => {
-    if (ev.target === embedModal) embedModal.close();
-  });
-  embedCopy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(embedCode.textContent ?? "");
-      showToast("Embed snippet copied");
-    } catch {
-      showToast("Select and copy the snippet manually");
-    }
+  btnUnfold.addEventListener("click", () => {
+    if (!activeStage) return;
+    dismissHint();
+    activeStage.setUnfolded(!activeStage.isUnfolded());
   });
 
-  // Frame detail / reader overlay controls
-  frameReaderBackdrop.addEventListener("click", () => {
-    activeStage?.focusFrame(null);
-  });
-  frameReaderClose.addEventListener("click", () => {
-    activeStage?.focusFrame(null);
-  });
-  frameReaderPrev.addEventListener("click", () => {
-    activeStage?.stepFocusedFrame(-1);
-  });
-  frameReaderNext.addEventListener("click", () => {
-    activeStage?.stepFocusedFrame(1);
-  });
-  frameReaderEdition.addEventListener("click", () => {
-    if (!focusedFrame || !activeStage) return;
-    activeStage.cycleFrameEdition(focusedFrame.slotId);
-    showToast(`Cycled ${focusedFrame.label} edition`);
-  });
+  viewport.addEventListener("pointerdown", dismissHint);
+
+  // Frame focus reader actions
+  frameReaderBackdrop.addEventListener("click", () => activeStage?.focusFrame(null));
+  frameReaderClose.addEventListener("click", () => activeStage?.focusFrame(null));
+  frameReaderPrev.addEventListener("click", () => activeStage?.stepFocusedFrame(-1));
+  frameReaderNext.addEventListener("click", () => activeStage?.stepFocusedFrame(1));
   frameReaderReplace.addEventListener("click", () => {
     if (!focusedFrame || !activeStage) return;
     const targetSlotId = focusedFrame.slotId;
@@ -1021,16 +920,31 @@ async function bootStudio(): Promise<void> {
   });
 
   window.addEventListener("keydown", (ev) => {
-    if (ev.defaultPrevented || !focusedFrame || embedModal.open) return;
+    if (ev.defaultPrevented || embedModal.open) return;
+    if (focusedFrame) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        activeStage?.focusFrame(null);
+      } else if (ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        activeStage?.stepFocusedFrame(-1);
+      } else if (ev.key === "ArrowRight") {
+        ev.preventDefault();
+        activeStage?.stepFocusedFrame(1);
+      }
+      return;
+    }
     if (ev.key === "Escape") {
-      ev.preventDefault();
-      activeStage?.focusFrame(null);
-    } else if (ev.key === "ArrowLeft") {
-      ev.preventDefault();
-      activeStage?.stepFocusedFrame(-1);
-    } else if (ev.key === "ArrowRight") {
-      ev.preventDefault();
-      activeStage?.stepFocusedFrame(1);
+      if (exportMenu.dataset.open === "true") {
+        setExportOpen(false);
+      } else if (inspectorOpen) {
+        setInspectorOpen(false);
+      }
+      return;
+    }
+    const tag = (ev.target as HTMLElement | null)?.tagName;
+    if ((ev.key === "e" || ev.key === "E") && tag !== "INPUT" && tag !== "TEXTAREA") {
+      setInspectorOpen(!inspectorOpen);
     }
   });
 
@@ -1051,21 +965,19 @@ async function bootStudio(): Promise<void> {
     if (dragDepth === 0) dropOverlay.dataset.active = "false";
   });
   window.addEventListener("drop", async (ev) => {
+    ev.preventDefault();
     dragDepth = 0;
     dropOverlay.dataset.active = "false";
     const files = Array.from(ev.dataTransfer?.files ?? []).filter(isImageFile);
     if (files.length === 0) return;
-    ev.preventDefault();
     await applyBatchFiles(files);
   });
 
-  // Expose read-only & automation inspection hook
   window.__plinthStudio = {
     getStats: () => activeStage?.getStats() ?? null,
     getStage: () => activeStage,
-    switchStage: mountStage,
-    setDemoMode: (mode) => {
-      activeDemoMode = mode;
+    switchStage: (stageId: string) => mountStage(stageId),
+    setDemoMode: (mode: DemoPresetMode) => {
       activeStage?.setDemoMode(mode);
     },
   };

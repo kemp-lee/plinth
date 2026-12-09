@@ -1410,6 +1410,30 @@ export async function createStage(
     loadOptional(manifest.assets.glazeReflection?.path),
   ]);
 
+  const uniqueDefaultPaths = Array.from(
+    new Set(
+      manifest.slots
+        .map((s) => s.defaultDemoPreset.imagePath)
+        .filter((p): p is string => typeof p === "string" && p.length > 0),
+    ),
+  );
+  const loadedDefaultByPath = new Map<string, HTMLImageElement>();
+  await Promise.all(
+    uniqueDefaultPaths.map(async (relPath) => {
+      const res = await fetchImageWithSize(new URL(relPath, manifestUrl).href);
+      transferBytes += res.bytes;
+      loadedDefaultByPath.set(relPath, res.image);
+    }),
+  );
+  const defaultImages = new Map<string, HTMLImageElement>();
+  for (const slot of manifest.slots) {
+    const p = slot.defaultDemoPreset.imagePath;
+    if (p) {
+      const img = loadedDefaultByPath.get(p);
+      if (img) defaultImages.set(slot.id, img);
+    }
+  }
+
   const images: LoadedImages = {
     studio,
     room,
@@ -1464,6 +1488,7 @@ export async function createStage(
     Math.min(4096, maxTexSize),
     STOCK_PRESETS[currentStock].frontHex,
     STOCK_PRESETS[currentStock].backHex,
+    defaultImages,
   );
   const cameraRig = new CameraRig(manifest.camera);
   const fallback2d = new Fallback2DRenderer(fbCanvas);

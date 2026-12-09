@@ -283,6 +283,7 @@ export interface ArtworkSlotManifest {
     kind: "swiss-grid" | "color-chart" | "geo-poster" | "blank-stock";
     variant: number;
     seed: number;
+    imagePath?: string;
   };
 }
 
@@ -1398,6 +1399,16 @@ export function validateStageManifest(input: unknown): ValidationResult<StageMan
         }
         if (!isFiniteNumber(dp.seed) || !Number.isInteger(dp.seed)) {
           push(issues, `${sPath}.defaultDemoPreset.seed`, "must be an integer");
+        }
+        if (
+          dp.imagePath !== undefined &&
+          (typeof dp.imagePath !== "string" ||
+            dp.imagePath.length === 0 ||
+            dp.imagePath.startsWith("/") ||
+            dp.imagePath.includes("..") ||
+            /^[a-z]+:/i.test(dp.imagePath))
+        ) {
+          push(issues, `${sPath}.defaultDemoPreset.imagePath`, "must be a safe relative asset path");
         }
       }
     }

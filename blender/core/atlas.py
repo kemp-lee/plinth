@@ -215,6 +215,30 @@ def calibrate_irradiance_scale(
     return round(base_scale, 5), round(rmse, 5)
 
 
+def add_micro_grain(
+    topdown: np.ndarray,
+    strength: float = 0.0095,
+    seed: int = 42,
+) -> np.ndarray:
+    """
+    Apply subtle, deterministic monochrome mineral/film grain to denoised sRGB
+    beauty plates so architectural concrete retains tactile depth without banding.
+    """
+    arr = np.clip(np.asarray(topdown, dtype=np.float32), 0.0, 1.0)
+    h, w = arr.shape[:2]
+    rng = np.random.default_rng(seed)
+    fine = rng.normal(0.0, 1.0, (h, w)).astype(np.float32)
+    coarse_h, coarse_w = max(1, h // 2), max(1, w // 2)
+    coarse_small = rng.normal(0.0, 1.0, (coarse_h, coarse_w, 1)).astype(np.float32)
+    coarse = bilinear_resize(coarse_small, h, w)[:, :, 0]
+    grain = (fine * 0.62 + coarse * 0.38) * strength
+    luma = arr[:, :, 0] * 0.2126 + arr[:, :, 1] * 0.7152 + arr[:, :, 2] * 0.0722
+    envelope = np.clip(4.0 * luma * (1.0 - luma), 0.18, 1.0)
+    out = arr.copy()
+    out[:, :, :3] = np.clip(arr[:, :, :3] + (grain * envelope)[:, :, None], 0.0, 1.0)
+    return out
+
+
 def encode_irradiance_sqrt(
     tiles: list[np.ndarray],
     irradiance_scale: float,

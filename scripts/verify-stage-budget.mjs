@@ -56,6 +56,11 @@ function collectReferencedFiles(manifest) {
   for (const desc of descriptors) {
     if (desc?.path) files.add(desc.path);
   }
+  for (const slot of manifest.slots ?? []) {
+    if (slot.defaultDemoPreset?.imagePath) {
+      files.add(slot.defaultDemoPreset.imagePath);
+    }
+  }
   return [...files];
 }
 

@@ -49,6 +49,11 @@ def save_manifest_with_budget(
         if isinstance(desc, dict) and desc.get("path"):
             if desc["path"] not in referenced:
                 referenced.append(desc["path"])
+    for slot in manifest.get("slots", []):
+        dp = slot.get("defaultDemoPreset") if isinstance(slot, dict) else None
+        img_path = dp.get("imagePath") if isinstance(dp, dict) else None
+        if img_path and img_path not in referenced:
+            referenced.append(img_path)
 
     breakdown: dict[str, int] = {}
     assets_total = 0

@@ -20,13 +20,16 @@
   },
   "budget": {
     "maxTransferBytes": 2500000,
-    "measuredBytes": 67959,
+    "measuredBytes": 172765,
     "assetBreakdown": {
       "rig/model.json": 17374,
-      "assets/studio.webp": 12746,
-      "assets/room.webp": 10344,
-      "assets/irradiance.webp": 19470,
-      "assets/glaze-refl.webp": 1508
+      "assets/studio.webp": 29850,
+      "assets/room.webp": 19558,
+      "assets/irradiance.webp": 19586,
+      "assets/glaze-refl.webp": 1502,
+      "assets/artwork/frame-vessel.webp": 19476,
+      "assets/artwork/frame-materials.webp": 40544,
+      "assets/artwork/frame-branch.webp": 18052
     }
   },
   "assets": {
@@ -122,17 +125,17 @@
       }
     },
     "parallax": {
-      "maxShiftX_m": 0.042,
-      "maxShiftZ_m": 0.018,
-      "maxYawDeg": 0.9,
-      "maxPitchDeg": 0.45,
-      "dampingRatio": 1.05,
-      "naturalFreqHz": 1.35
+      "maxShiftX_m": 0.034,
+      "maxShiftZ_m": 0.014,
+      "maxYawDeg": 0.7,
+      "maxPitchDeg": 0.35,
+      "dampingRatio": 1.08,
+      "naturalFreqHz": 1.25
     }
   },
   "lighting": {
     "mode": "static-irradiance",
-    "irradianceScale": 3.27029,
+    "irradianceScale": 3.27202,
     "viewTransform": "agx",
     "exposureEV": 0.0,
     "proxyLights": [
@@ -172,7 +175,7 @@
     "maxIntensity": 0.85,
     "recessDepthM": 0.016,
     "frameDepthM": 0.028,
-    "parallaxGain": 0.85,
+    "parallaxGain": 0.88,
     "tintLinear": [
       0.97,
       0.99,
@@ -208,8 +211,8 @@
   },
   "physics": {
     "solver": "rigid-parallax",
-    "dampingRatio": 1.05,
-    "naturalFreqHz": 1.35,
+    "dampingRatio": 1.08,
+    "naturalFreqHz": 1.25,
     "sleepPosEps": 5e-05,
     "sleepVelEps": 0.0002,
     "settleDurationS": 0.25
@@ -237,12 +240,13 @@
         "flipU": false,
         "flipV": false
       },
-      "defaultFit": "paper-margin",
-      "defaultMargin": 0.08,
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
       "defaultDemoPreset": {
         "kind": "geo-poster",
         "variant": 1,
-        "seed": 301
+        "seed": 301,
+        "imagePath": "assets/artwork/frame-vessel.webp"
       }
     },
     {
@@ -267,12 +271,13 @@
         "flipU": false,
         "flipV": false
       },
-      "defaultFit": "paper-margin",
-      "defaultMargin": 0.08,
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
       "defaultDemoPreset": {
         "kind": "color-chart",
         "variant": 2,
-        "seed": 302
+        "seed": 302,
+        "imagePath": "assets/artwork/frame-materials.webp"
       }
     },
     {
@@ -297,12 +302,13 @@
         "flipU": false,
         "flipV": false
       },
-      "defaultFit": "paper-margin",
-      "defaultMargin": 0.08,
+      "defaultFit": "cover",
+      "defaultMargin": 0.0,
       "defaultDemoPreset": {
         "kind": "swiss-grid",
         "variant": 3,
-        "seed": 303
+        "seed": 303,
+        "imagePath": "assets/artwork/frame-branch.webp"
       }
     }
   ],

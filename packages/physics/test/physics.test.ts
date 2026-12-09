@@ -410,41 +410,46 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
     expect(outArr[2]).toBe(vRef[2]);
   });
 
-  it("lifts lower stacked panels (5–6) in clamped-free mode without clipping, stretching, or lock-up", () => {
+  it("lifts lower stacked panels (4–6) in clamped-pinned mode while keeping bottom seam anchored to the stack", () => {
     const { geometry, config } = makeHangingStandFixture();
-    config.boundaryMode = "clamped-free";
-    config.flexZone.endQ = 5.92;
+    config.boundaryMode = "clamped-pinned";
+    config.flexZone.endQ = 5.95;
     config.torsionXpbd.fadeOutRange = [5.95, 1.15];
-    config.drag.qRange = [0.35, 5.95];
+    config.drag.qRange = [0.35, 5.85];
     config.drag.springStiffness = 11.5;
     config.drag.springDamping = 0.08;
     config.drag.maxForceN = 0.42;
 
     const sim = new PaperChainSolver(geometry, config);
     const h = config.fixedSubstepS;
+    const restQ4 = sim.sample(4.0);
     const restQ5 = sim.sample(5.0);
     const restQ6 = sim.sample(6.0);
 
-    // Grab panel 5 and pull upward/outward
-    const p0 = sim.grab(4.6, 0.15);
+    // Grab lower stacked panel region and pull upward/forward
+    const p0 = sim.grab(4.35, 0.15);
     let maxPen = 0;
     let maxLenErr = 0;
+    let maxPinErr = 0;
+    let peakQ4Z = restQ4[1];
     let peakQ5Z = restQ5[1];
-    let peakQ6Z = restQ6[1];
 
-    for (let s = 0; s < 100; s++) {
-      const f = s / 99;
-      sim.target(p0[0] - 0.07 * f, p0[1] + 0.12 * f);
+    for (let s = 0; s < 120; s++) {
+      const f = s / 119;
+      sim.target(p0[0] - 0.06 * f, p0[1] + 0.10 * f);
       sim.step(h);
       maxPen = Math.max(maxPen, sim.maxPenetrationM());
       maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      const curQ6 = sim.sample(6.0);
+      maxPinErr = Math.max(maxPinErr, Math.hypot(curQ6[0] - restQ6[0], curQ6[1] - restQ6[1]));
+      peakQ4Z = Math.max(peakQ4Z, sim.sample(4.0)[1]);
       peakQ5Z = Math.max(peakQ5Z, sim.sample(5.0)[1]);
-      peakQ6Z = Math.max(peakQ6Z, sim.sample(6.0)[1]);
     }
 
-    // Both lower stacked panels lift significantly above the stack
-    expect(peakQ5Z - restQ5[1]).toBeGreaterThan(0.05);
-    expect(peakQ6Z - restQ6[1]).toBeGreaterThan(0.04);
+    // Lower stacked folds lift off the block while q=6 stays continuously attached
+    expect(peakQ4Z - restQ4[1]).toBeGreaterThan(0.03);
+    expect(peakQ5Z - restQ5[1]).toBeGreaterThan(0.015);
+    expect(maxPinErr).toBeLessThan(1e-9);
 
     // Release and verify smooth settling back to sleep
     sim.release();
@@ -453,6 +458,8 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
       sim.step(h);
       maxPen = Math.max(maxPen, sim.maxPenetrationM());
       maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      const curQ6 = sim.sample(6.0);
+      maxPinErr = Math.max(maxPinErr, Math.hypot(curQ6[0] - restQ6[0], curQ6[1] - restQ6[1]));
       if (sim.isSleeping) {
         settled = true;
         break;
@@ -462,18 +469,18 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
     expect(settled).toBe(true);
     expect(maxPen).toBeLessThan(5e-5);
     expect(maxLenErr).toBeLessThan(1e-12);
-    const finalQ6 = sim.sample(6.0);
-    expect(Math.abs(finalQ6[1] - restQ6[1])).toBeLessThan(0.004);
+    expect(maxPinErr).toBeLessThan(1e-9);
   });
 
-  it("unfolds and refolds smoothly via setUnfolded() and settles to isSleeping in both states", () => {
+  it("unfolds and refolds smoothly via setUnfolded() in clamped-pinned mode without detaching from the stack", () => {
     const { geometry, config } = makeHangingStandFixture();
-    config.boundaryMode = "clamped-free";
-    config.flexZone.endQ = 5.92;
+    config.boundaryMode = "clamped-pinned";
+    config.flexZone.endQ = 5.95;
     config.torsionXpbd.fadeOutRange = [5.95, 1.15];
 
     const sim = new PaperChainSolver(geometry, config);
     const h = config.fixedSubstepS;
+    const restQ4 = sim.sample(4.0);
     const restQ5 = sim.sample(5.0);
     const restQ6 = sim.sample(6.0);
 
@@ -483,11 +490,14 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
 
     let maxPen = 0;
     let maxLenErr = 0;
+    let maxPinErr = 0;
     let unfoldSettled = false;
-    for (let s = 0; s < 2000; s++) {
+    for (let s = 0; s < 2400; s++) {
       sim.step(h);
       maxPen = Math.max(maxPen, sim.maxPenetrationM());
       maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      const curQ6 = sim.sample(6.0);
+      maxPinErr = Math.max(maxPinErr, Math.hypot(curQ6[0] - restQ6[0], curQ6[1] - restQ6[1]));
       if (sim.isSleeping) {
         unfoldSettled = true;
         break;
@@ -496,8 +506,9 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
 
     expect(unfoldSettled).toBe(true);
     expect(sim.unfoldLevel).toBeCloseTo(1, 3);
-    expect(sim.sample(5.0)[1] - restQ5[1]).toBeGreaterThan(0.05);
-    expect(sim.sample(6.0)[1] - restQ6[1]).toBeGreaterThan(0.015);
+    expect(sim.sample(4.0)[1] - restQ4[1]).toBeGreaterThan(0.03);
+    expect(sim.sample(5.0)[1] - restQ5[1]).toBeGreaterThan(0.02);
+    expect(maxPinErr).toBeLessThan(1e-9);
 
     // Fold back to rest
     sim.setUnfolded(false);
@@ -509,6 +520,8 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
       sim.step(h);
       maxPen = Math.max(maxPen, sim.maxPenetrationM());
       maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      const curQ6 = sim.sample(6.0);
+      maxPinErr = Math.max(maxPinErr, Math.hypot(curQ6[0] - restQ6[0], curQ6[1] - restQ6[1]));
       if (sim.isSleeping) {
         refoldSettled = true;
         break;
@@ -519,9 +532,9 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
     expect(sim.unfoldLevel).toBeCloseTo(0, 3);
     expect(maxPen).toBeLessThan(5e-5);
     expect(maxLenErr).toBeLessThan(1e-12);
-    const refoldedQ6 = sim.sample(6.0);
-    expect(Math.abs(refoldedQ6[1] - restQ6[1])).toBeLessThan(0.002);
-    expect(Math.hypot(refoldedQ6[0] - restQ6[0], refoldedQ6[1] - restQ6[1])).toBeLessThan(0.01);
+    expect(maxPinErr).toBeLessThan(1e-9);
+    const refoldedQ5 = sim.sample(5.0);
+    expect(Math.abs(refoldedQ5[1] - restQ5[1])).toBeLessThan(0.004);
   });
 });
 
