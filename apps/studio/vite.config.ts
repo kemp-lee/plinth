@@ -74,6 +74,7 @@ function workspaceStagesPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: "./",
   plugins: [workspaceStagesPlugin()],
   resolve: {
     alias: {

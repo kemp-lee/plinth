@@ -2,6 +2,10 @@
 
 English · [한국어](./README.ko.md)
 
+[![Check & Deploy Pages](https://github.com/kemp-lee/plinth/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/kemp-lee/plinth/actions/workflows/deploy-pages.yml)
+
+**Live Demo:** https://kemp-lee.github.io/plinth/
+
 **plinth** is a free, open-source (MIT) 3D mockup studio that runs right in your browser.  
 Drag and drop your own PNG, JPG, or WebP artwork to preview it in realistic concrete gallery lighting with gentle, natural paper motion — then save crisp 4K photos or smooth 60fps demo videos ready to share.
 
@@ -33,7 +37,8 @@ npm install
 npm run dev
 ```
 
-Open the local address printed in your terminal (usually `http://localhost:5173`) to start using the studio right away.
+Open the local address printed in your terminal (usually `http://localhost:4173`) to start using the studio right away.  
+Every push to `main` automatically runs `npm run check` and updates the live GitHub Pages demo.
 
 ## Using the Studio
 

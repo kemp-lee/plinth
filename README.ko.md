@@ -2,6 +2,10 @@
 
 [English](./README.md) · 한국어
 
+[![Check & Deploy Pages](https://github.com/kemp-lee/plinth/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/kemp-lee/plinth/actions/workflows/deploy-pages.yml)
+
+**바로 써보기 (라이브 데모):** https://kemp-lee.github.io/plinth/
+
 **plinth**는 브라우저에서 바로 쓰는 무료 오픈소스(MIT) 3D 목업 스튜디오입니다.  
 내가 만든 PNG, JPG, WebP 이미지를 끌어다 놓기만 하면, 실제 콘크리트 갤러리 조명과 자연스럽게 휘어지는 종이 움직임이 살아 있는 3D 목업으로 바로 확인하고, 깔끔한 **4K 사진**이나 **60fps 시연 영상**으로 저장할 수 있습니다.
 
@@ -34,7 +38,8 @@ npm install
 npm run dev
 ```
 
-터미널에 나오는 주소(보통 `http://localhost:5173`)를 브라우저로 열면 바로 스튜디오가 나타납니다.
+터미널에 나오는 주소(보통 `http://localhost:4173`)를 브라우저로 열면 바로 스튜디오가 나타납니다.  
+`main` 브랜치에 코드를 올리면 자동 검사를 거쳐 위 라이브 데모 페이지도 자동으로 업데이트됩니다.
 
 ## 스튜디오 사용 방법
 

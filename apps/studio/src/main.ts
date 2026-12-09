@@ -38,16 +38,23 @@ function isImageFile(file: File): boolean {
   return /^image\/(png|jpe?g|webp|avif)$/i.test(file.type) || /\.(png|jpe?g|webp|avif)$/i.test(file.name);
 }
 
+function stageAssetUrl(relPath: string): string {
+  const base = import.meta.env.BASE_URL.endsWith("/")
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  return `${base}stages/${relPath.replace(/^\/+/, "")}`;
+}
+
 async function bootStudio(): Promise<void> {
   const app = document.querySelector<HTMLDivElement>("#app");
   if (!app) return;
 
-  const regRes = await fetch("/stages/registry.json");
-  if (!regRes.ok) throw new Error(`Failed to load /stages/registry.json (${regRes.status})`);
+  const regRes = await fetch(stageAssetUrl("registry.json"));
+  if (!regRes.ok) throw new Error(`Failed to load stages/registry.json (${regRes.status})`);
   const registry: StageRegistry = assertStageRegistry(await regRes.json());
   const readyStages = registry.stages.filter((s) => s.status === "ready");
   if (readyStages.length === 0) {
-    app.textContent = "No baked stages found in /stages/registry.json.";
+    app.textContent = "No baked stages found in stages/registry.json.";
     return;
   }
 
@@ -782,7 +789,7 @@ async function bootStudio(): Promise<void> {
     activeStage = null;
 
     try {
-      const controller = await createStage(viewport, `/stages/${entry.manifest}`, {
+      const controller = await createStage(viewport, stageAssetUrl(entry.manifest), {
         onStats: updateStatusChip,
         onSlotsChange: () => {
           if (slotGridEl) renderSlotGrid(slotGridEl);
