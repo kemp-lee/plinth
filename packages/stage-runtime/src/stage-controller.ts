@@ -55,11 +55,34 @@ export interface StageStats {
   reducedMotion: boolean;
 }
 
+export interface FocusedFrameInfo {
+  slotId: string;
+  index: number;
+  totalFrames: number;
+  label: string;
+  previewUrl: string;
+  highResUrl: string;
+  hasCustomImage: boolean;
+  aspectRatio: number;
+}
+
+export interface FrameScreenRect {
+  slotId: string;
+  index: number;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface CreateStageOptions {
   forceFallback2d?: boolean;
   onStats?: (stats: StageStats) => void;
   onSlotsChange?: (slots: SlotSummary[]) => void;
   onAnnounce?: (message: string) => void;
+  onFrameFocus?: (frame: FocusedFrameInfo | null) => void;
+  onUnfoldChange?: (unfolded: boolean) => void;
 }
 
 export interface StillExportOptions {
@@ -107,6 +130,13 @@ export interface StageController {
   setBreeze(enabled: boolean): void;
   setGlassGlare(intensity: number): void;
   setCameraPreset(preset: CameraPresetId): void;
+  setUnfolded(enabled: boolean): void;
+  isUnfolded(): boolean;
+  focusFrame(slotId: string | null): void;
+  stepFocusedFrame(delta: -1 | 1): void;
+  cycleFrameEdition(slotId: string): void;
+  getFocusedFrame(): FocusedFrameInfo | null;
+  getFrameScreenRects(): FrameScreenRect[];
   pulseWave(): void;
   resetScene(): void;
   getSlotSummaries(): SlotSummary[];
@@ -771,9 +801,13 @@ class FoldedStripRenderer {
       const dx = h[0] - l[0];
       const f = Math.abs(dx) > 1e-6 ? clamp((u - l[0]) / dx, 0, 1) : 0.5;
       const dist = Math.hypot((u - mix(l[0], h[0], f)) * aspect, v - mix(l[1], h[1], f));
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = { q, across: f * 2 - 1, dist };
+      // When two folded panels overlap closely on the stack, prefer the upper visible layer
+      const preferUpper = best !== null && Math.abs(dist - bestDist) < 0.006 && q < best.q;
+      if (dist < bestDist - 0.006 || preferUpper || best === null) {
+        if (dist < bestDist || preferUpper) {
+          bestDist = Math.min(bestDist, dist);
+          best = { q, across: f * 2 - 1, dist };
+        }
       }
     }
     return best && best.dist < 0.085 ? best : null;
@@ -964,9 +998,11 @@ class FramedGalleryRenderer {
     slotId: string;
     index: number;
     normal: Vec3;
+    glazeQuad: [Vec3, Vec3, Vec3, Vec3];
     printVao: WebGLVertexArrayObject;
     glazeVao: WebGLVertexArrayObject;
   }> = [];
+  private lastViewProj: Float32Array | null = null;
 
   private studioTex: WebGLTexture | null = null;
   private roomTex: WebGLTexture | null = null;
@@ -1073,10 +1109,115 @@ class FramedGalleryRenderer {
         slotId: f.slotId,
         index: i,
         normal: f.normal,
+        glazeQuad: f.glazeQuad,
         printVao: this.buildQuadVao(gl, f.printQuad, f.printUv),
         glazeVao: this.buildQuadVao(gl, f.glazeQuad, f.printUv),
       });
     }
+  }
+
+  private projectToScreen(pt: Vec3, vp: Float32Array): [number, number] {
+    const x = pt[0];
+    const y = pt[1];
+    const z = pt[2];
+    const w = vp[3]! * x + vp[7]! * y + vp[11]! * z + vp[15]!;
+    const invW = Math.abs(w) > 1e-6 ? 1 / w : 1;
+    const ndcX = (vp[0]! * x + vp[4]! * y + vp[8]! * z + vp[12]!) * invW;
+    const ndcY = (vp[1]! * x + vp[5]! * y + vp[9]! * z + vp[13]!) * invW;
+    return [ndcX * 0.5 + 0.5, 0.5 - ndcY * 0.5];
+  }
+
+  private getActiveViewProj(w: number, h: number, cameraRig: CameraRig): Float32Array {
+    if (this.lastViewProj) return this.lastViewProj;
+    return cameraRig.getShiftedViewProj(w, h, this.parallax.x, this.parallax.y, "viewport").viewProj;
+  }
+
+  getFrameScreenRects(w: number, h: number, cameraRig: CameraRig): FrameScreenRect[] {
+    const frames = this.rig.frames ?? [];
+    const vp = this.getActiveViewProj(w, h, cameraRig);
+    const summaries = this.slots.getSummaries();
+    return frames.map((f, index) => {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const pt of f.glazeQuad) {
+        const [sx, sy] = this.projectToScreen(pt, vp);
+        if (sx < minX) minX = sx;
+        if (sx > maxX) maxX = sx;
+        if (sy < minY) minY = sy;
+        if (sy > maxY) maxY = sy;
+      }
+      const label = summaries.find((s) => s.id === f.slotId)?.label ?? f.slotId;
+      return {
+        slotId: f.slotId,
+        index,
+        label,
+        x: minX * w,
+        y: minY * h,
+        width: Math.max(0, maxX - minX) * w,
+        height: Math.max(0, maxY - minY) * h,
+      };
+    });
+  }
+
+  pickFrameAtScreen(
+    normX: number,
+    normY: number,
+    w: number,
+    h: number,
+    cameraRig: CameraRig,
+  ): { slotId: string; index: number } | null {
+    const frames = this.rig.frames ?? [];
+    const vp = this.getActiveViewProj(w, h, cameraRig);
+    const pointInTri = (
+      px: number,
+      py: number,
+      a: [number, number],
+      b: [number, number],
+      c: [number, number],
+    ): boolean => {
+      const d1 = (px - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (py - b[1]);
+      const d2 = (px - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (py - c[1]);
+      const d3 = (px - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (py - a[1]);
+      const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+      const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+      return !(hasNeg && hasPos);
+    };
+
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i]!;
+      const q = f.glazeQuad;
+      const p0 = this.projectToScreen(q[0], vp);
+      const p1 = this.projectToScreen(q[1], vp);
+      const p2 = this.projectToScreen(q[2], vp);
+      const p3 = this.projectToScreen(q[3], vp);
+      if (pointInTri(normX, normY, p0, p1, p2) || pointInTri(normX, normY, p0, p2, p3)) {
+        return { slotId: f.slotId, index: i };
+      }
+    }
+    return null;
+  }
+
+  computeFocusPan(slotId: string, w: number, h: number, cameraRig: CameraRig): { zoom: number; panX: number; panY: number } {
+    const frames = this.rig.frames ?? [];
+    const frame = frames.find((f) => f.slotId === slotId);
+    if (!frame) return { zoom: 1.55, panX: 0, panY: 0 };
+    // Compute neutral hero projection of frame center to pan smoothly onto it
+    const cx = (frame.glazeQuad[0][0] + frame.glazeQuad[1][0] + frame.glazeQuad[2][0] + frame.glazeQuad[3][0]) * 0.25;
+    const cy = (frame.glazeQuad[0][1] + frame.glazeQuad[1][1] + frame.glazeQuad[2][1] + frame.glazeQuad[3][1]) * 0.25;
+    const cz = (frame.glazeQuad[0][2] + frame.glazeQuad[1][2] + frame.glazeQuad[2][2] + frame.glazeQuad[3][2]) * 0.25;
+    const tempRig = new CameraRig(this.manifest.camera);
+    const { viewProj } = tempRig.getShiftedViewProj(w, h, 0, 0, "viewport");
+    const [sx, sy] = this.projectToScreen([cx, cy, cz], viewProj);
+    const ndcX = sx * 2 - 1;
+    const ndcY = 1 - sy * 2;
+    const zoom = 1.62;
+    return {
+      zoom,
+      panX: clamp(ndcX * 0.5 * zoom, -0.68, 0.68),
+      panY: clamp(ndcY * 0.5 * zoom, -0.35, 0.35),
+    };
   }
 
   draw(
@@ -1087,6 +1228,7 @@ class FramedGalleryRenderer {
     aspectOverride: OutputAspect,
     glazeIntensity: number,
     vibrancy: number,
+    hoveredFrameIndex = -1,
   ): number {
     if (!this.plateProg || !this.printProg || !this.glazeProg) return 0;
 
@@ -1099,6 +1241,9 @@ class FramedGalleryRenderer {
       this.parallax.y,
       aspectOverride,
     );
+    if (aspectOverride === "viewport") {
+      this.lastViewProj = viewProj;
+    }
 
     gl.viewport(0, 0, w, h);
     gl.enable(gl.DEPTH_TEST);
@@ -1175,8 +1320,8 @@ class FramedGalleryRenderer {
       drawCalls++;
     }
 
-    // 3. Recessed glazing panes with continuous Schlick-Fresnel reflection
-    if (glazeIntensity > 0.001 && this.manifest.glazing) {
+    // 3. Recessed glazing panes with continuous Schlick-Fresnel reflection + hover highlight
+    if ((glazeIntensity > 0.001 || hoveredFrameIndex >= 0) && this.manifest.glazing) {
       const gz = this.manifest.glazing;
       gl.useProgram(this.glazeProg);
       gl.enable(gl.BLEND);
@@ -1193,10 +1338,13 @@ class FramedGalleryRenderer {
       gl.uniform1f(gl.getUniformLocation(this.glazeProg, "uParallaxGain"), gz.parallaxGain);
       gl.uniform3fv(gl.getUniformLocation(this.glazeProg, "uGlazeTint"), new Float32Array(gz.tintLinear));
       gl.uniform4fv(gl.getUniformLocation(this.glazeProg, "uWorldSpan"), new Float32Array(this.worldSpan));
+      gl.uniform2f(gl.getUniformLocation(this.glazeProg, "uParallaxShift"), this.parallax.x, this.parallax.y);
 
       const uGNormal = gl.getUniformLocation(this.glazeProg, "uNormal");
+      const uHoverBoost = gl.getUniformLocation(this.glazeProg, "uHoverBoost");
       for (const f of this.frameVaos) {
         gl.uniform3fv(uGNormal, new Float32Array(f.normal));
+        gl.uniform1f(uHoverBoost, f.index === hoveredFrameIndex ? 1.0 : 0.0);
         gl.bindVertexArray(f.glazeVao);
         gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, 0);
         drawCalls++;
@@ -1367,6 +1515,9 @@ export async function createStage(
   let lastDrawCalls = 0;
   let dirtyPaint = false;
   let selectedFold = 3;
+  let hoveredFrameIndex = -1;
+  let focusedFrameSlotId: string | null = null;
+  let galleryPointerDown: { id: number; x: number; y: number } | null = null;
 
   const isPhysicsSleeping = (): boolean => {
     if (chainSolver) return chainSolver.isSleeping;
@@ -1392,10 +1543,35 @@ export async function createStage(
 
   const emitSlots = () => {
     options.onSlotsChange?.(slotManager.getSummaries());
+    if (focusedFrameSlotId) {
+      emitFrameFocus();
+    }
   };
 
   const announce = (msg: string) => {
     options.onAnnounce?.(msg);
+  };
+
+  const buildFocusedFrameInfo = (slotId: string | null): FocusedFrameInfo | null => {
+    if (!slotId || !rig.frames || rig.frames.length === 0) return null;
+    const index = rig.frames.findIndex((f) => f.slotId === slotId);
+    if (index < 0) return null;
+    const summary = slotManager.getSummaries().find((s) => s.id === slotId);
+    if (!summary) return null;
+    return {
+      slotId: summary.id,
+      index,
+      totalFrames: rig.frames.length,
+      label: summary.label,
+      previewUrl: summary.previewUrl,
+      highResUrl: slotManager.getSlotHighResPreviewUrl(summary.id, 1080),
+      hasCustomImage: summary.hasCustomImage,
+      aspectRatio: summary.aspectRatio,
+    };
+  };
+
+  const emitFrameFocus = () => {
+    options.onFrameFocus?.(buildFocusedFrameInfo(focusedFrameSlotId));
   };
 
   const renderFrame = (
@@ -1449,6 +1625,7 @@ export async function createStage(
           aspectOverride,
           glazeIntensity,
           vibrancy,
+          aspectOverride === "viewport" && !isRecording ? hoveredFrameIndex : -1,
         );
       }
     } else {
@@ -1541,9 +1718,15 @@ export async function createStage(
   } | null = null;
 
   const onPointerDown = (e: PointerEvent) => {
-    if (disposed || isRecording || reducedMotion) return;
+    if (disposed || isRecording) return;
     if (!e.isPrimary || e.button !== 0) return;
-    if (!chainSolver || !stripRenderer) return;
+
+    if (galleryRenderer) {
+      galleryPointerDown = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
+
+    if (reducedMotion || !chainSolver || !stripRenderer) return;
 
     const r = container.getBoundingClientRect();
     const normX = (e.clientX - r.left) / Math.max(1, r.width);
@@ -1560,7 +1743,8 @@ export async function createStage(
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (disposed || isRecording || reducedMotion) return;
+    if (disposed || isRecording) return;
+    if (reducedMotion && !galleryRenderer) return;
     const r = container.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
 
@@ -1597,15 +1781,51 @@ export async function createStage(
       return;
     }
 
-    if (parallaxSolver && manifest.capabilities.pointerParallax) {
-      const nx = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
-      const ny = clamp(1 - ((e.clientY - r.top) / r.height) * 2, -1, 1);
-      parallaxSolver.setTarget(nx, ny);
-      scheduleLoop();
+    if (galleryRenderer && parallaxSolver) {
+      const normX = clamp((e.clientX - r.left) / r.width, 0, 1);
+      const normY = clamp((e.clientY - r.top) / r.height, 0, 1);
+
+      if (e.pointerType !== "touch") {
+        const hit = galleryRenderer.pickFrameAtScreen(normX, normY, r.width, r.height, cameraRig);
+        const nextHover = hit ? hit.index : -1;
+        glCanvas.style.cursor = hit ? "pointer" : "default";
+        if (nextHover !== hoveredFrameIndex) {
+          hoveredFrameIndex = nextHover;
+          requestDirtyPaint();
+        }
+      }
+
+      if (manifest.capabilities.pointerParallax && !focusedFrameSlotId && !reducedMotion) {
+        const nx = clamp(normX * 2 - 1, -1, 1);
+        const ny = clamp(1 - normY * 2, -1, 1);
+        parallaxSolver.setTarget(nx, ny);
+        scheduleLoop();
+      }
     }
   };
 
   const releasePointer = (e?: PointerEvent) => {
+    if (galleryPointerDown && galleryRenderer && e && e.type === "pointerup" && e.pointerId === galleryPointerDown.id) {
+      const dist = Math.hypot(e.clientX - galleryPointerDown.x, e.clientY - galleryPointerDown.y);
+      galleryPointerDown = null;
+      if (dist < 10 && !disposed && !isRecording) {
+        const r = container.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          const normX = clamp((e.clientX - r.left) / r.width, 0, 1);
+          const normY = clamp((e.clientY - r.top) / r.height, 0, 1);
+          const hit = galleryRenderer.pickFrameAtScreen(normX, normY, r.width, r.height, cameraRig);
+          if (hit) {
+            controller.focusFrame(hit.slotId);
+          } else if (focusedFrameSlotId) {
+            controller.focusFrame(null);
+          }
+        }
+      }
+      return;
+    }
+    if (galleryPointerDown && (!e || e.pointerId === galleryPointerDown.id)) {
+      galleryPointerDown = null;
+    }
     if (!activeDrag) return;
     if (e && e.pointerId !== activeDrag.id) return;
     if (glCanvas.hasPointerCapture(activeDrag.id)) {
@@ -1618,6 +1838,11 @@ export async function createStage(
   };
 
   const onPointerLeave = () => {
+    if (hoveredFrameIndex !== -1) {
+      hoveredFrameIndex = -1;
+      glCanvas.style.cursor = "default";
+      requestDirtyPaint();
+    }
     if (parallaxSolver && !isRecording && !reducedMotion) {
       parallaxSolver.setTarget(0, 0);
       scheduleLoop();
@@ -1690,7 +1915,41 @@ export async function createStage(
         announce(`Micro-breeze ${chainSolver.breezeEnabled ? "enabled" : "disabled"}`);
         return;
       }
-    } else if (parallaxSolver && !reducedMotion) {
+      if (e.key === "u" || e.key === "U") {
+        const next = !chainSolver.isUnfolded;
+        controller.setUnfolded(next);
+        announce(next ? "Sheet unfolded" : "Sheet folded back");
+        return;
+      }
+    } else if (galleryRenderer) {
+      if (e.key === "Escape" && focusedFrameSlotId) {
+        e.preventDefault();
+        controller.focusFrame(null);
+        return;
+      }
+      if (focusedFrameSlotId) {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          controller.stepFocusedFrame(-1);
+          return;
+        }
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          controller.stepFocusedFrame(1);
+          return;
+        }
+      }
+      const frames = rig.frames ?? [];
+      if (e.key >= "1" && e.key <= String(frames.length)) {
+        const idx = Number(e.key) - 1;
+        const targetFrame = frames[idx];
+        if (targetFrame) {
+          e.preventDefault();
+          controller.focusFrame(targetFrame.slotId);
+          return;
+        }
+      }
+      if (parallaxSolver && !reducedMotion) {
       if (e.key === "ArrowLeft") {
         e.preventDefault();
         parallaxSolver.nudge(-0.22 * boost, 0, 1);
@@ -1714,6 +1973,7 @@ export async function createStage(
         parallaxSolver.nudge(0, -0.22 * boost, 1);
         scheduleLoop();
         return;
+      }
       }
     }
 
@@ -1882,6 +2142,10 @@ export async function createStage(
     },
 
     setCameraPreset(preset) {
+      if (focusedFrameSlotId) {
+        focusedFrameSlotId = null;
+        emitFrameFocus();
+      }
       cameraRig.setPreset(preset, reducedMotion);
       if (reducedMotion) {
         renderFrame();
@@ -1889,6 +2153,98 @@ export async function createStage(
       } else {
         scheduleLoop();
       }
+    },
+
+    setUnfolded(enabled) {
+      if (!chainSolver) return;
+      chainSolver.setUnfolded(enabled);
+      options.onUnfoldChange?.(chainSolver.isUnfolded);
+      if (reducedMotion) {
+        // Under reduced motion, keep static pose-0 without waking continuous rAF
+        chainSolver.reset();
+        options.onUnfoldChange?.(false);
+        renderFrame();
+        emitStats();
+      } else {
+        scheduleLoop();
+      }
+    },
+
+    isUnfolded() {
+      return chainSolver?.isUnfolded ?? false;
+    },
+
+    focusFrame(slotId) {
+      if (!galleryRenderer || !rig.frames || rig.frames.length === 0) return;
+      if (slotId === null) {
+        if (focusedFrameSlotId === null) return;
+        focusedFrameSlotId = null;
+        cameraRig.clearFocusFraming(reducedMotion);
+        emitFrameFocus();
+        announce("Returned to gallery triptych view");
+        if (reducedMotion) {
+          renderFrame();
+          emitStats();
+        } else {
+          scheduleLoop();
+        }
+        return;
+      }
+      const frame = rig.frames.find((f) => f.slotId === slotId);
+      if (!frame) return;
+      focusedFrameSlotId = frame.slotId;
+      if (parallaxSolver && !reducedMotion) {
+        parallaxSolver.setTarget(0, 0);
+      }
+      const rect = container.getBoundingClientRect();
+      const w = Math.max(1, rect.width || container.clientWidth || 1280);
+      const h = Math.max(1, rect.height || container.clientHeight || 720);
+      const { zoom, panX, panY } = galleryRenderer.computeFocusPan(frame.slotId, w, h, cameraRig);
+      cameraRig.setFocusFraming(zoom, panX, panY, reducedMotion);
+      const info = buildFocusedFrameInfo(focusedFrameSlotId);
+      emitFrameFocus();
+      if (info) {
+        announce(`Focused ${info.label} (${info.index + 1} of ${info.totalFrames})`);
+      }
+      if (reducedMotion) {
+        renderFrame();
+        emitStats();
+      } else {
+        scheduleLoop();
+      }
+    },
+
+    stepFocusedFrame(delta) {
+      const frames = rig.frames ?? [];
+      if (frames.length === 0) return;
+      const curIdx = focusedFrameSlotId
+        ? frames.findIndex((f) => f.slotId === focusedFrameSlotId)
+        : -1;
+      const nextIdx = curIdx < 0
+        ? (delta > 0 ? 0 : frames.length - 1)
+        : (curIdx + delta + frames.length) % frames.length;
+      controller.focusFrame(frames[nextIdx]!.slotId);
+    },
+
+    cycleFrameEdition(slotId) {
+      slotManager.cycleSlotDemoEdition(slotId);
+      emitSlots();
+      if (focusedFrameSlotId === slotId) {
+        emitFrameFocus();
+      }
+      requestDirtyPaint();
+    },
+
+    getFocusedFrame() {
+      return buildFocusedFrameInfo(focusedFrameSlotId);
+    },
+
+    getFrameScreenRects() {
+      if (!galleryRenderer) return [];
+      const rect = container.getBoundingClientRect();
+      const w = Math.max(1, rect.width || container.clientWidth || 1280);
+      const h = Math.max(1, rect.height || container.clientHeight || 720);
+      return galleryRenderer.getFrameScreenRects(w, h, cameraRig);
     },
 
     pulseWave() {
@@ -1904,7 +2260,16 @@ export async function createStage(
 
     resetScene() {
       activeDrag = null;
+      hoveredFrameIndex = -1;
+      if (focusedFrameSlotId !== null) {
+        focusedFrameSlotId = null;
+        emitFrameFocus();
+      }
+      const wasUnfolded = chainSolver?.isUnfolded ?? false;
       chainSolver?.reset();
+      if (wasUnfolded) {
+        options.onUnfoldChange?.(false);
+      }
       parallaxSolver?.reset();
       cameraRig.reset(reducedMotion);
       requestDirtyPaint();

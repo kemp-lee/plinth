@@ -346,7 +346,7 @@
   },
   "physics": {
     "solver": "inextensible-chain",
-    "boundaryMode": "clamped-pinned",
+    "boundaryMode": "clamped-free",
     "fixedSubstepS": 0.0083333333,
     "gravityMps2": 9.81,
     "sheetWidthM": 0.104,
@@ -387,7 +387,7 @@
     "clampEndQ": 0.14,
     "flexZone": {
       "startQ": 0.14,
-      "endQ": 3.85,
+      "endQ": 5.92,
       "creaseRadiusM": 0.0011,
       "panelRadiusM": 0.012
     },
@@ -397,10 +397,10 @@
       "rootNmPerRad": 0.032,
       "creaseNmPerRad": 0.0018,
       "panelNmMPerRad": 0.00026,
-      "rootDamping": 0.00048,
-      "creaseDamping": 4.5e-05,
-      "panelDamping": 0.00013,
-      "linearAirDrag": 2.8,
+      "rootDamping": 0.00062,
+      "creaseDamping": 7.2e-05,
+      "panelDamping": 0.00021,
+      "linearAirDrag": 3.8,
       "maxAngularVelRadS": 14.0
     },
     "torsionXpbd": {
@@ -414,26 +414,26 @@
         1.35
       ],
       "fadeOutRange": [
-        3.85,
-        0.92
+        5.95,
+        1.15
       ],
       "gripTorqueScale": 0.016
     },
     "drag": {
       "qRange": [
-        0.38,
-        5.65
+        0.35,
+        5.95
       ],
-      "springStiffness": 9.0,
-      "springDamping": 0.055,
-      "maxForceN": 0.25,
+      "springStiffness": 11.5,
+      "springDamping": 0.08,
+      "maxForceN": 0.42,
       "maxDeltaY": [
-        -0.054,
-        0.025
+        -0.14,
+        0.11
       ],
       "maxDeltaZ": [
-        -0.021,
-        0.047
+        -0.045,
+        0.16
       ],
       "pxToMeterClamp": [
         0.00042,
@@ -500,11 +500,11 @@
       "wallPlaneY": null
     },
     "sleep": {
-      "angularVelEps": 0.0001,
-      "twistVelEps": 0.0001,
+      "angularVelEps": 0.00035,
+      "twistVelEps": 0.00035,
       "cornerVelEps": 1e-05,
-      "positionDriftEpsM": 2e-06,
-      "settleDurationS": 0.35
+      "positionDriftEpsM": 4e-06,
+      "settleDurationS": 0.28
     }
   },
   "slots": [

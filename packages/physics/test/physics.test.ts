@@ -409,6 +409,120 @@ describe("PaperChainSolver — 01-hanging-stand physics gates", () => {
     expect(outArr[1]).toBe(vRef[1]);
     expect(outArr[2]).toBe(vRef[2]);
   });
+
+  it("lifts lower stacked panels (5–6) in clamped-free mode without clipping, stretching, or lock-up", () => {
+    const { geometry, config } = makeHangingStandFixture();
+    config.boundaryMode = "clamped-free";
+    config.flexZone.endQ = 5.92;
+    config.torsionXpbd.fadeOutRange = [5.95, 1.15];
+    config.drag.qRange = [0.35, 5.95];
+    config.drag.springStiffness = 11.5;
+    config.drag.springDamping = 0.08;
+    config.drag.maxForceN = 0.42;
+
+    const sim = new PaperChainSolver(geometry, config);
+    const h = config.fixedSubstepS;
+    const restQ5 = sim.sample(5.0);
+    const restQ6 = sim.sample(6.0);
+
+    // Grab panel 5 and pull upward/outward
+    const p0 = sim.grab(4.6, 0.15);
+    let maxPen = 0;
+    let maxLenErr = 0;
+    let peakQ5Z = restQ5[1];
+    let peakQ6Z = restQ6[1];
+
+    for (let s = 0; s < 100; s++) {
+      const f = s / 99;
+      sim.target(p0[0] - 0.07 * f, p0[1] + 0.12 * f);
+      sim.step(h);
+      maxPen = Math.max(maxPen, sim.maxPenetrationM());
+      maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      peakQ5Z = Math.max(peakQ5Z, sim.sample(5.0)[1]);
+      peakQ6Z = Math.max(peakQ6Z, sim.sample(6.0)[1]);
+    }
+
+    // Both lower stacked panels lift significantly above the stack
+    expect(peakQ5Z - restQ5[1]).toBeGreaterThan(0.05);
+    expect(peakQ6Z - restQ6[1]).toBeGreaterThan(0.04);
+
+    // Release and verify smooth settling back to sleep
+    sim.release();
+    let settled = false;
+    for (let s = 0; s < 2400; s++) {
+      sim.step(h);
+      maxPen = Math.max(maxPen, sim.maxPenetrationM());
+      maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      if (sim.isSleeping) {
+        settled = true;
+        break;
+      }
+    }
+
+    expect(settled).toBe(true);
+    expect(maxPen).toBeLessThan(5e-5);
+    expect(maxLenErr).toBeLessThan(1e-12);
+    const finalQ6 = sim.sample(6.0);
+    expect(Math.abs(finalQ6[1] - restQ6[1])).toBeLessThan(0.004);
+  });
+
+  it("unfolds and refolds smoothly via setUnfolded() and settles to isSleeping in both states", () => {
+    const { geometry, config } = makeHangingStandFixture();
+    config.boundaryMode = "clamped-free";
+    config.flexZone.endQ = 5.92;
+    config.torsionXpbd.fadeOutRange = [5.95, 1.15];
+
+    const sim = new PaperChainSolver(geometry, config);
+    const h = config.fixedSubstepS;
+    const restQ5 = sim.sample(5.0);
+    const restQ6 = sim.sample(6.0);
+
+    sim.setUnfolded(true);
+    expect(sim.isUnfolded).toBe(true);
+    expect(sim.isSleeping).toBe(false);
+
+    let maxPen = 0;
+    let maxLenErr = 0;
+    let unfoldSettled = false;
+    for (let s = 0; s < 2000; s++) {
+      sim.step(h);
+      maxPen = Math.max(maxPen, sim.maxPenetrationM());
+      maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      if (sim.isSleeping) {
+        unfoldSettled = true;
+        break;
+      }
+    }
+
+    expect(unfoldSettled).toBe(true);
+    expect(sim.unfoldLevel).toBeCloseTo(1, 3);
+    expect(sim.sample(5.0)[1] - restQ5[1]).toBeGreaterThan(0.05);
+    expect(sim.sample(6.0)[1] - restQ6[1]).toBeGreaterThan(0.015);
+
+    // Fold back to rest
+    sim.setUnfolded(false);
+    expect(sim.isUnfolded).toBe(false);
+    expect(sim.isSleeping).toBe(false);
+
+    let refoldSettled = false;
+    for (let s = 0; s < 2400; s++) {
+      sim.step(h);
+      maxPen = Math.max(maxPen, sim.maxPenetrationM());
+      maxLenErr = Math.max(maxLenErr, sim.maxLinkLengthErrorM());
+      if (sim.isSleeping) {
+        refoldSettled = true;
+        break;
+      }
+    }
+
+    expect(refoldSettled).toBe(true);
+    expect(sim.unfoldLevel).toBeCloseTo(0, 3);
+    expect(maxPen).toBeLessThan(5e-5);
+    expect(maxLenErr).toBeLessThan(1e-12);
+    const refoldedQ6 = sim.sample(6.0);
+    expect(Math.abs(refoldedQ6[1] - restQ6[1])).toBeLessThan(0.002);
+    expect(Math.hypot(refoldedQ6[0] - restQ6[0], refoldedQ6[1] - restQ6[1])).toBeLessThan(0.01);
+  });
 });
 
 describe("PaperChainSolver — generalized boundary modes & scale independence", () => {
@@ -626,5 +740,37 @@ describe("RigidParallaxSolver", () => {
     expect(p.x).toBe(0);
     expect(p.y).toBe(0);
     expect(p.isSleeping).toBe(true);
+  });
+
+  it("converges monotonically with zero overshoot under Stage 2 overdamped calm tuning", () => {
+    const calmCfg: ParallaxPhysicsConfig = {
+      solver: "rigid-parallax",
+      dampingRatio: 1.05,
+      naturalFreqHz: 1.35,
+      sleepPosEps: 0.00005,
+      sleepVelEps: 0.0002,
+      settleDurationS: 0.25,
+    };
+    const p = new RigidParallaxSolver(calmCfg);
+    p.setTarget(0.85, -0.5);
+
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let settled = false;
+    for (let s = 0; s < 1500; s++) {
+      p.step(1 / 120);
+      maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y);
+      if (p.isSleeping) {
+        settled = true;
+        break;
+      }
+    }
+
+    expect(settled).toBe(true);
+    expect(maxX).toBeLessThanOrEqual(0.85 + 1e-4);
+    expect(minY).toBeGreaterThanOrEqual(-0.5 - 1e-4);
+    expect(p.x).toBe(0.85);
+    expect(p.y).toBe(-0.5);
   });
 });

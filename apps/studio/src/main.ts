@@ -5,6 +5,7 @@ import {
   type CameraPresetId,
   type DemoPresetMode,
   type FitMode,
+  type FocusedFrameInfo,
   type PaperStockId,
   type StageController,
   type StageRegistry,
@@ -137,6 +138,34 @@ async function bootStudio(): Promise<void> {
     <div class="toast" id="toast" data-visible="false" role="status"></div>
     <div class="sr-only" id="aria-live" aria-live="polite"></div>
 
+    <div class="frame-reader" id="frame-reader" data-open="false" role="dialog" aria-modal="true" aria-labelledby="frame-reader-title" aria-hidden="true">
+      <div class="frame-reader__backdrop" id="frame-reader-backdrop"></div>
+      <div class="frame-reader__stage">
+        <button type="button" class="frame-reader__nav frame-reader__nav--prev" id="frame-reader-prev" aria-label="Previous frame">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <figure class="frame-reader__artwork">
+          <div class="frame-reader__frame">
+            <img class="frame-reader__img" id="frame-reader-img" alt="" draggable="false" />
+          </div>
+          <figcaption class="frame-reader__bar">
+            <div class="frame-reader__meta">
+              <span class="frame-reader__title" id="frame-reader-title">Left Frame</span>
+              <span class="frame-reader__counter" id="frame-reader-counter">1 / 3</span>
+            </div>
+            <div class="frame-reader__actions">
+              <button type="button" class="btn btn--sm btn--ghost" id="frame-reader-edition">Next Edition</button>
+              <button type="button" class="btn btn--sm btn--ghost" id="frame-reader-replace">Replace Artwork</button>
+              <button type="button" class="btn btn--sm btn--primary" id="frame-reader-close" aria-label="Close frame view">Close</button>
+            </div>
+          </figcaption>
+        </figure>
+        <button type="button" class="frame-reader__nav frame-reader__nav--next" id="frame-reader-next" aria-label="Next frame">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+    </div>
+
     <dialog class="embed-modal" id="embed-modal">
       <div class="embed-modal__body">
         <div class="embed-modal__head">
@@ -176,6 +205,16 @@ async function bootStudio(): Promise<void> {
   const embedCode = document.getElementById("embed-code") as HTMLPreElement;
   const embedClose = document.getElementById("embed-close") as HTMLButtonElement;
   const embedCopy = document.getElementById("embed-copy") as HTMLButtonElement;
+  const frameReader = document.getElementById("frame-reader") as HTMLDivElement;
+  const frameReaderBackdrop = document.getElementById("frame-reader-backdrop") as HTMLDivElement;
+  const frameReaderImg = document.getElementById("frame-reader-img") as HTMLImageElement;
+  const frameReaderTitle = document.getElementById("frame-reader-title") as HTMLSpanElement;
+  const frameReaderCounter = document.getElementById("frame-reader-counter") as HTMLSpanElement;
+  const frameReaderPrev = document.getElementById("frame-reader-prev") as HTMLButtonElement;
+  const frameReaderNext = document.getElementById("frame-reader-next") as HTMLButtonElement;
+  const frameReaderEdition = document.getElementById("frame-reader-edition") as HTMLButtonElement;
+  const frameReaderReplace = document.getElementById("frame-reader-replace") as HTMLButtonElement;
+  const frameReaderClose = document.getElementById("frame-reader-close") as HTMLButtonElement;
 
   // Collapse inspector automatically on narrow screens
   let inspectorOpen = window.innerWidth > 900;
@@ -206,6 +245,9 @@ async function bootStudio(): Promise<void> {
   let activeStock: PaperStockId = "natural";
   let activeTone: ToneStyle = "agx";
   let activeBreeze = false;
+  let activeUnfolded = false;
+  let focusedFrame: FocusedFrameInfo | null = null;
+  let unfoldBtnEl: HTMLButtonElement | null = null;
   let activeGlare = 0.38;
   let activePreset: CameraPresetId = "hero";
   let activeExportAspect: "16:9" | "4:5" = "16:9";
@@ -237,6 +279,34 @@ async function bootStudio(): Promise<void> {
     framingPills.querySelectorAll<HTMLButtonElement>(".framing-btn").forEach((b) => {
       b.setAttribute("aria-pressed", String(b.dataset.preset === activePreset));
     });
+  };
+
+  const syncUnfoldButton = () => {
+    if (!unfoldBtnEl) return;
+    unfoldBtnEl.setAttribute("aria-pressed", String(activeUnfolded));
+    unfoldBtnEl.textContent = activeUnfolded ? "Fold Back" : "Unfold Sheet";
+    unfoldBtnEl.classList.toggle("btn--primary", activeUnfolded);
+    unfoldBtnEl.classList.toggle("btn--ghost", !activeUnfolded);
+  };
+
+  const syncFrameReader = (frame: FocusedFrameInfo | null) => {
+    const wasOpen = focusedFrame !== null;
+    focusedFrame = frame;
+    if (!frame) {
+      frameReader.dataset.open = "false";
+      frameReader.setAttribute("aria-hidden", "true");
+      return;
+    }
+    frameReaderImg.src = frame.highResUrl;
+    frameReaderImg.alt = frame.label;
+    frameReaderTitle.textContent = frame.label;
+    frameReaderCounter.textContent = `${frame.index + 1} / ${frame.totalFrames}`;
+    frameReaderEdition.style.display = frame.hasCustomImage ? "none" : "";
+    frameReader.dataset.open = "true";
+    frameReader.setAttribute("aria-hidden", "false");
+    if (!wasOpen) {
+      frameReaderClose.focus();
+    }
   };
 
   const renderSlotGrid = (container: HTMLElement) => {
@@ -627,7 +697,21 @@ async function bootStudio(): Promise<void> {
 
     const motionBtns = document.createElement("div");
     motionBtns.className = "row-actions";
+    unfoldBtnEl = null;
     if (cap.pointerDrag) {
+      const unfoldBtn = document.createElement("button");
+      unfoldBtn.type = "button";
+      unfoldBtn.id = "btn-unfold";
+      unfoldBtn.className = "btn btn--sm btn--ghost";
+      unfoldBtn.title = "Smoothly lift and unfold the lower stacked panels (U)";
+      unfoldBtn.addEventListener("click", () => {
+        if (!activeStage) return;
+        activeStage.setUnfolded(!activeStage.isUnfolded());
+      });
+      unfoldBtnEl = unfoldBtn;
+      syncUnfoldButton();
+      motionBtns.append(unfoldBtn);
+
       const waveBtn = document.createElement("button");
       waveBtn.type = "button";
       waveBtn.className = "btn btn--sm btn--ghost";
@@ -793,9 +877,19 @@ async function bootStudio(): Promise<void> {
         onStats: updateStatusChip,
         onSlotsChange: () => {
           if (slotGridEl) renderSlotGrid(slotGridEl);
+          if (focusedFrame && activeStage) {
+            syncFrameReader(activeStage.getFocusedFrame());
+          }
         },
         onAnnounce: (msg) => {
           ariaLive.textContent = msg;
+        },
+        onFrameFocus: (frame) => {
+          syncFrameReader(frame);
+        },
+        onUnfoldChange: (unfolded) => {
+          activeUnfolded = unfolded;
+          syncUnfoldButton();
         },
       });
       if (epoch !== loadEpoch) {
@@ -813,11 +907,13 @@ async function bootStudio(): Promise<void> {
       activeStock = "natural";
       activeTone = "agx";
       activeBreeze = false;
+      activeUnfolded = false;
+      syncFrameReader(null);
       activeGlare = controller.manifest.glazing?.defaultIntensity ?? 0.38;
 
       interactionHint.textContent = controller.manifest.capabilities.pointerDrag
-        ? "Drag sheet to flex · R to reset"
-        : "Move cursor for parallax · R to reset";
+        ? "Drag any panel to lift & unfold · U to unfold · R to reset"
+        : "Click any frame to inspect · Move cursor for gentle glare · R to center";
       dropOverlaySub.textContent = controller.manifest.capabilities.frontBackArtwork
         ? "Drop 1–6 images for active side (PNG / JPG / WebP)"
         : "Drop 1–3 images for Left, Center, Right frames";
@@ -887,6 +983,54 @@ async function bootStudio(): Promise<void> {
       showToast("Embed snippet copied");
     } catch {
       showToast("Select and copy the snippet manually");
+    }
+  });
+
+  // Frame detail / reader overlay controls
+  frameReaderBackdrop.addEventListener("click", () => {
+    activeStage?.focusFrame(null);
+  });
+  frameReaderClose.addEventListener("click", () => {
+    activeStage?.focusFrame(null);
+  });
+  frameReaderPrev.addEventListener("click", () => {
+    activeStage?.stepFocusedFrame(-1);
+  });
+  frameReaderNext.addEventListener("click", () => {
+    activeStage?.stepFocusedFrame(1);
+  });
+  frameReaderEdition.addEventListener("click", () => {
+    if (!focusedFrame || !activeStage) return;
+    activeStage.cycleFrameEdition(focusedFrame.slotId);
+    showToast(`Cycled ${focusedFrame.label} edition`);
+  });
+  frameReaderReplace.addEventListener("click", () => {
+    if (!focusedFrame || !activeStage) return;
+    const targetSlotId = focusedFrame.slotId;
+    const targetLabel = focusedFrame.label;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp,image/avif";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file || !activeStage) return;
+      await activeStage.setArtwork(targetSlotId, file, { fit: activeFit, margin: activeMargin });
+      showToast(`Updated ${targetLabel}`);
+    };
+    input.click();
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.defaultPrevented || !focusedFrame || embedModal.open) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      activeStage?.focusFrame(null);
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      activeStage?.stepFocusedFrame(-1);
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      activeStage?.stepFocusedFrame(1);
     }
   });
 

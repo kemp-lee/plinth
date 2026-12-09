@@ -149,13 +149,15 @@ uniform float uGlazeIntensity;
 uniform float uParallaxGain;
 uniform vec3 uGlazeTint;
 uniform vec4 uWorldSpan; // xMin, xSpan, zMin, zSpan
+uniform vec2 uParallaxShift;
+uniform float uHoverBoost;
 
 in vec3 vWorldPos;
 in vec2 vUv;
 out vec4 fragColor;
 
 void main() {
-  if (uGlazeIntensity <= 0.001) {
+  if (uGlazeIntensity <= 0.001 && uHoverBoost <= 0.001) {
     fragColor = vec4(0.0);
     return;
   }
@@ -164,10 +166,11 @@ void main() {
   vec3 V = normalize(uEyePos - vWorldPos);
   vec3 R = reflect(-V, N);
 
-  // Continuous world-space triptych coordinate shifted smoothly by view reflection ray
+  // Continuous world-space triptych coordinate shifted smoothly by reflection ray + calm pointer glide
   float wx = (vWorldPos.x - uWorldSpan.x) / max(0.01, uWorldSpan.y);
   float wz = 1.0 - (vWorldPos.z - uWorldSpan.z) / max(0.01, uWorldSpan.w);
-  vec2 reflUV = clamp(vec2(wx, wz) + vec2(R.x, -R.z) * uParallaxGain, 0.01, 0.99);
+  vec2 glideShift = vec2(R.x, -R.z) * uParallaxGain + vec2(uParallaxShift.x * 0.11, -uParallaxShift.y * 0.06);
+  vec2 reflUV = clamp(vec2(wx, wz) + glideShift, 0.01, 0.99);
   vec3 env = texture(uGlazeRefl, reflUV).rgb;
 
   // Physical Schlick Fresnel plus gentle museum normal-incidence reflection visibility
@@ -175,14 +178,19 @@ void main() {
   float ndv = clamp(dot(N, V), 0.0, 1.0);
   float fresnel = f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0);
 
-  // Soft diagonal gallery highlight sweep responding cleanly to parallax angle
-  float diag = clamp(0.5 + 0.5 * sin((wx * 2.1 - wz * 0.85 + R.x * 2.6) * 3.14159), 0.0, 1.0);
-  float sheen = mix(0.055, 0.24, smoothstep(0.32, 0.94, diag)) + fresnel * 1.4;
+  // Soft diagonal gallery highlight sweep responding smoothly to pointer parallax even with minimal wall motion
+  float diag = clamp(0.5 + 0.5 * sin((wx * 2.05 - wz * 0.85 + R.x * 2.2 + uParallaxShift.x * 0.34) * 3.14159), 0.0, 1.0);
+  float sheen = mix(0.055, 0.25, smoothstep(0.30, 0.94, diag)) + fresnel * 1.4;
 
-  // Delicate top-inner glazing edge catchlight
+  // Delicate top-inner glazing edge catchlight + tactile hover frame rim highlight
   float topEdge = (1.0 - smoothstep(0.0, 0.014, vUv.y)) * 0.14;
-  float alpha = clamp((sheen * 0.55 + topEdge) * uGlazeIntensity, 0.0, 0.42);
-  vec3 reflCol = linearToSrgb(env * uGlazeTint) * alpha;
+  float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+  float hoverRim = (1.0 - smoothstep(0.0, 0.018, edgeDist)) * 0.22 * uHoverBoost;
+  float hoverLift = 0.055 * uHoverBoost;
+
+  float baseAlpha = clamp((sheen * 0.55 + topEdge) * uGlazeIntensity, 0.0, 0.42);
+  float alpha = clamp(baseAlpha + hoverLift + hoverRim, 0.0, 0.48);
+  vec3 reflCol = linearToSrgb(env * uGlazeTint) * baseAlpha + vec3(0.96, 0.96, 0.94) * (hoverLift * 0.45 + hoverRim * 0.72);
   fragColor = vec4(reflCol, alpha * 0.45);
 }
 `;

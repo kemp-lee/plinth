@@ -586,4 +586,138 @@ test.describe("plinth Studio E2E Verification", () => {
 
     errors.assertClean();
   });
+
+  test("7. 01-hanging-stand lifts lower folded panels on drag and smoothly unfolds/refolds", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollector(page);
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForStageReady(page, "01-hanging-stand");
+
+    const viewport = page.locator("#stage-viewport");
+    const restBuf = await viewport.screenshot();
+
+    // Drag the lower folded stack region upward to verify free lifting
+    const box = await viewport.boundingBox();
+    expect(box).not.toBeNull();
+    const startX = box!.x + box!.width * 0.50;
+    const startY = box!.y + box!.height * 0.68;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX - 45, startY - 110, { steps: 10 });
+    await page.waitForTimeout(160);
+    const draggedBuf = await viewport.screenshot();
+    const dragStats = await getStats(page);
+    expect(dragStats.maxPenetrationM).toBeLessThan(5e-5);
+    await page.mouse.up();
+
+    expect(Buffer.compare(restBuf, draggedBuf)).not.toBe(0);
+    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
+
+    // Unfold via Studio UI button, wait for settled unfolded pose, capture visual screenshot
+    const unfoldBtn = page.locator("#btn-unfold");
+    await expect(unfoldBtn).toHaveText("Unfold Sheet");
+    await unfoldBtn.click();
+    await expect(unfoldBtn).toHaveText("Fold Back");
+    await expect(unfoldBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
+
+    const unfoldedStats = await getStats(page);
+    expect(unfoldedStats.isSleeping).toBe(true);
+    expect(unfoldedStats.maxPenetrationM).toBeLessThan(5e-5);
+
+    const unfoldedBuf = await viewport.screenshot({
+      path: path.join(ARTIFACT_DIR, "01-unfolded.png"),
+    });
+    expect(Buffer.compare(restBuf, unfoldedBuf)).not.toBe(0);
+
+    // Fold back to rest and verify clean sleep
+    await unfoldBtn.click();
+    await expect(unfoldBtn).toHaveText("Unfold Sheet");
+    await expect(unfoldBtn).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
+    const refoldedStats = await getStats(page);
+    expect(refoldedStats.isSleeping).toBe(true);
+    expect(refoldedStats.maxPenetrationM).toBeLessThan(5e-5);
+
+    errors.assertClean();
+  });
+
+  test("8. 02-gallery-triptych frame-click reader, hover feedback, keyboard nav, and reduced-motion focus", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollector(page);
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForStageReady(page, "01-hanging-stand");
+
+    await page.locator(".stage-tab", { hasText: "Gallery Triptych" }).click();
+    await waitForStageReady(page, "02-gallery-triptych");
+
+    const rects = await page.evaluate(() =>
+      window.__plinthStudio!.getStage()!.getFrameScreenRects(),
+    );
+    expect(rects).toHaveLength(3);
+    for (const r of rects) {
+      expect(r.width).toBeGreaterThan(40);
+      expect(r.height).toBeGreaterThan(60);
+    }
+
+    const leftRect = rects[0]!;
+    const leftCx = leftRect.x + leftRect.width * 0.5;
+    const leftCy = leftRect.y + leftRect.height * 0.5;
+
+    // Hovering over a frame shows pointer cursor feedback
+    await page.mouse.move(leftCx, leftCy);
+    const cursorStyle = await page.evaluate(
+      () => document.querySelector<HTMLCanvasElement>("#stage-viewport canvas")?.style.cursor ?? "",
+    );
+    expect(cursorStyle).toBe("pointer");
+
+    // Clicking Left Frame opens the architectural frame reader
+    await page.mouse.click(leftCx, leftCy);
+    const reader = page.locator("#frame-reader");
+    await expect(reader).toHaveAttribute("data-open", "true");
+    await expect(page.locator("#frame-reader-title")).toHaveText("Left Frame");
+    await expect(page.locator("#frame-reader-counter")).toHaveText("1 / 3");
+    await page.waitForTimeout(350);
+
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, "02-frame-reader.png"),
+    });
+
+    // Step Next via button -> Center Frame (2 / 3)
+    await page.locator("#frame-reader-next").click();
+    await expect(page.locator("#frame-reader-title")).toHaveText("Center Frame");
+    await expect(page.locator("#frame-reader-counter")).toHaveText("2 / 3");
+
+    // Step Next via keyboard ArrowRight -> Right Frame (3 / 3)
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#frame-reader-title")).toHaveText("Right Frame");
+    await expect(page.locator("#frame-reader-counter")).toHaveText("3 / 3");
+
+    // Cycle edition inside reader and confirm image data URL updates
+    const imgBeforeEdition = await page.locator("#frame-reader-img").getAttribute("src");
+    await page.locator("#frame-reader-edition").click();
+    const imgAfterEdition = await page.locator("#frame-reader-img").getAttribute("src");
+    expect(imgAfterEdition).not.toBe(imgBeforeEdition);
+
+    // Close via Escape and verify stage settles cleanly to 0% idle
+    await page.keyboard.press("Escape");
+    await expect(reader).toHaveAttribute("data-open", "false");
+    await expect(page.locator("#status-label")).toHaveText("Idle · 0%", { timeout: 25_000 });
+
+    // Reduced-motion mode: clicking a frame opens reader with 0 rAF
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForTimeout(150);
+    const rmRaf0 = (await getStats(page)).rafCount;
+    const centerRect = rects[1]!;
+    await page.mouse.click(centerRect.x + centerRect.width * 0.5, centerRect.y + centerRect.height * 0.5);
+    await expect(reader).toHaveAttribute("data-open", "true");
+    await expect(page.locator("#frame-reader-title")).toHaveText("Center Frame");
+    await page.keyboard.press("Escape");
+    await expect(reader).toHaveAttribute("data-open", "false");
+    expect((await getStats(page)).rafCount - rmRaf0).toBe(0);
+
+    errors.assertClean();
+  });
 });

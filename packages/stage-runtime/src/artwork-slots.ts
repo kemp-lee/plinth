@@ -27,6 +27,7 @@ interface InternalSlotState {
   fit: FitMode;
   margin: number;
   background: string | null;
+  editionStep: number;
   previewUrl: string;
   dirty: boolean;
 }
@@ -166,6 +167,7 @@ export class ArtworkSlotManager {
         fit: m.defaultFit,
         margin: m.defaultMargin,
         background: null,
+        editionStep: 0,
         previewUrl: "",
         dirty: true,
       });
@@ -343,7 +345,27 @@ export class ArtworkSlotManager {
     if (!state) return;
     state.source = null;
     state.background = null;
+    state.editionStep = 0;
     this.rasterizeSlot(state);
+  }
+
+  cycleSlotDemoEdition(slotId: string): void {
+    const state = this.slots.get(slotId);
+    if (!state) return;
+    state.source = null;
+    state.editionStep = (state.editionStep + 1) % 6;
+    this.rasterizeSlot(state);
+  }
+
+  getSlotHighResPreviewUrl(slotId: string, maxDim = 1080): string {
+    const tile = this.getSlotTileCanvas(slotId);
+    if (!tile) return this.slots.get(slotId)?.previewUrl ?? "";
+    const scale = Math.min(1, maxDim / Math.max(tile.sw, tile.sh));
+    const w = Math.max(64, Math.round(tile.sw * scale));
+    const h = Math.max(64, Math.round(tile.sh * scale));
+    const [tmp, ctx] = makeCanvas(w, h);
+    ctx.drawImage(tile.canvas, tile.sx, tile.sy, tile.sw, tile.sh, 0, 0, w, h);
+    return tmp.toDataURL("image/png");
   }
 
   applyStrip(face: "front" | "back", source: ArtworkSource, opts?: SlotFitOptions): void {
@@ -364,11 +386,16 @@ export class ArtworkSlotManager {
   }
 
   private resolveDemoKind(state: InternalSlotState): DemoPresetKind {
-    if (this.demoMode === "default") {
-      return state.manifest.defaultDemoPreset.kind;
-    }
     if (this.demoMode === "orientation-check") {
       return "orientation-check";
+    }
+    if (state.editionStep > 0) {
+      const cycle: DemoPresetKind[] = ["geo-poster", "color-chart", "swiss-grid"];
+      const baseIdx = Math.max(0, cycle.indexOf(state.manifest.defaultDemoPreset.kind));
+      return cycle[(baseIdx + state.editionStep) % cycle.length]!;
+    }
+    if (this.demoMode === "default") {
+      return state.manifest.defaultDemoPreset.kind;
     }
     if (state.manifest.face === "back" && state.manifest.defaultDemoPreset.kind === "blank-stock") {
       return "blank-stock";
@@ -405,8 +432,8 @@ export class ArtworkSlotManager {
         const [tmpCanvas, tmpCtx] = makeCanvas(surface.width, surface.height);
         renderDemoArtwork(tmpCtx, surface.width, surface.height, {
           kind: this.resolveDemoKind(state),
-          variant: state.manifest.defaultDemoPreset.variant,
-          seed: state.manifest.defaultDemoPreset.seed,
+          variant: state.manifest.defaultDemoPreset.variant + state.editionStep,
+          seed: state.manifest.defaultDemoPreset.seed + state.editionStep * 37,
           slotId: state.manifest.id,
           slotLabel: state.manifest.label,
           face: state.manifest.face,

@@ -123,6 +123,26 @@ export class CameraRig {
     }
   }
 
+  setFocusFraming(zoom: number, panX: number, panY: number, instant = false): void {
+    this.targetZoom = zoom;
+    this.targetPanX = panX;
+    this.targetPanY = panY;
+    this.targetRoomBlend = 0;
+    if (instant) {
+      this.zoom = this.targetZoom;
+      this.panX = this.targetPanX;
+      this.panY = this.targetPanY;
+      this.roomBlend = this.targetRoomBlend;
+      this._isSleeping = true;
+    } else {
+      this._isSleeping = false;
+    }
+  }
+
+  clearFocusFraming(instant = false): void {
+    this.setPreset(this.presetId, instant);
+  }
+
   reset(instant = false): void {
     this.setPreset(this.cfg.defaultPreset, instant);
   }
@@ -223,18 +243,18 @@ export class CameraRig {
     const baseAspect = this.cfg.baseAspect;
     const { zoom, panX, panY } = this.resolveFraming(aspectOverride);
 
-    const maxX = this.cfg.parallax?.maxShiftX_m ?? 0.18;
-    const maxZ = this.cfg.parallax?.maxShiftZ_m ?? 0.08;
+    const maxX = this.cfg.parallax?.maxShiftX_m ?? 0.042;
+    const maxZ = this.cfg.parallax?.maxShiftZ_m ?? 0.018;
     const eyePos: Vec3 = [
       this.cfg.position[0] + shiftNormX * maxX,
       this.cfg.position[1],
       this.cfg.position[2] + shiftNormZ * maxZ,
     ];
-    // Counter-aim gently so the triptych stays comfortably centered while parallax reveals rabbet depth
+    // Track target closely (0.58) so the concrete wall stays calm and grounded while subtle perspective shifts
     const target: Vec3 = [
-      this.cfg.target[0] + shiftNormX * maxX * 0.22,
+      this.cfg.target[0] + shiftNormX * maxX * 0.58,
       this.cfg.target[1],
-      this.cfg.target[2] + shiftNormZ * maxZ * 0.22,
+      this.cfg.target[2] + shiftNormZ * maxZ * 0.58,
     ];
 
     const heroFovXRad = (this.cfg.heroFovDeg * Math.PI) / 180;
@@ -255,9 +275,9 @@ export class CameraRig {
     const view = lookAtColMajor(eyePos, target, [0, 0, 1]);
     const viewProj = multiplyMat4(proj, view);
 
-    // Smoothly increase roomBlend if zooming out past hero or shifting far laterally
-    const parallaxEdge = Math.min(1, Math.hypot(shiftNormX, shiftNormZ) * 0.55);
-    const roomBlend = Math.max(this.roomBlend, zoom < 0.98 ? 1 : parallaxEdge * 0.35);
+    // Keep hero wall steady under gentle parallax; only crossfade to room plate when zooming out
+    const parallaxEdge = Math.min(1, Math.hypot(shiftNormX, shiftNormZ) * 0.28);
+    const roomBlend = Math.max(this.roomBlend, zoom < 0.98 ? 1 : parallaxEdge * 0.12);
 
     return { viewProj, eyePos, roomBlend };
   }

@@ -122,12 +122,12 @@
       }
     },
     "parallax": {
-      "maxShiftX_m": 0.18,
-      "maxShiftZ_m": 0.08,
-      "maxYawDeg": 4.5,
-      "maxPitchDeg": 2.5,
-      "dampingRatio": 0.92,
-      "naturalFreqHz": 4.2
+      "maxShiftX_m": 0.042,
+      "maxShiftZ_m": 0.018,
+      "maxYawDeg": 0.9,
+      "maxPitchDeg": 0.45,
+      "dampingRatio": 1.05,
+      "naturalFreqHz": 1.35
     }
   },
   "lighting": {
@@ -172,7 +172,7 @@
     "maxIntensity": 0.85,
     "recessDepthM": 0.016,
     "frameDepthM": 0.028,
-    "parallaxGain": 0.45,
+    "parallaxGain": 0.85,
     "tintLinear": [
       0.97,
       0.99,
@@ -208,8 +208,8 @@
   },
   "physics": {
     "solver": "rigid-parallax",
-    "dampingRatio": 0.92,
-    "naturalFreqHz": 4.2,
+    "dampingRatio": 1.05,
+    "naturalFreqHz": 1.35,
     "sleepPosEps": 5e-05,
     "sleepVelEps": 0.0002,
     "settleDurationS": 0.25

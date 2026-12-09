@@ -31,6 +31,14 @@ interface SelfContactPair {
   pts: ContactProbe[];
   edges: ContactProbe[];
   sign: 1 | -1;
+  normalOrient: 1 | -1;
+}
+
+function wrapAngle(rad: number): number {
+  let a = rad;
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a < -Math.PI) a += 2 * Math.PI;
+  return a;
 }
 
 interface ContactHit {
@@ -118,6 +126,9 @@ export class PaperChainSolver {
   private cornerLift = 0;
   private cornerVel = 0;
   private grip: GripState | null = null;
+  private readonly unfoldBias: Float64Array;
+  private _unfolded = false;
+  private _unfoldLevel = 0;
   private _breezeEnabled: boolean;
   private _isSleeping: boolean;
   private _settleTimer = 0;
@@ -239,7 +250,44 @@ export class PaperChainSolver {
       const pts = this.contactProbes.filter((p) => p.q > a0 && p.q < a1);
       const edges = this.contactProbes.filter((p) => p.q > b0 && p.q < b1);
       if (pts.length > 0 && edges.length > 1) {
-        this.selfPairs.push({ pts, edges, sign });
+        // Determine intrinsic 2D segment normal orientation at rest so contact stays
+        // valid at any lift or unfold angle (0..180 deg) without vertical gimbal lock.
+        const midPt = pts[pts.length >> 1]!;
+        const eStart = edges[0]!;
+        const eEnd = edges[edges.length - 1]!;
+        const sdy = eEnd.y - eStart.y;
+        const sdz = eEnd.z - eStart.z;
+        const slen = Math.hypot(sdy, sdz);
+        let normalOrient: 1 | -1 = sign;
+        if (slen > 1e-9) {
+          const ny0 = -sdz / slen;
+          const nz0 = sdy / slen;
+          const midEdgeY = 0.5 * (eStart.y + eEnd.y);
+          const midEdgeZ = 0.5 * (eStart.z + eEnd.z);
+          const sideDot = (midPt.y - midEdgeY) * ny0 + (midPt.z - midEdgeZ) * nz0;
+          if (Math.abs(sideDot) > 1e-9) {
+            normalOrient = sideDot >= 0 ? 1 : -1;
+          }
+        }
+        this.selfPairs.push({ pts, edges, sign, normalOrient });
+      }
+    }
+
+    // Precompute smooth unfold dihedral targets for folded creases
+    // (opens lower accordion folds cleanly off the stack without snagging on the bed).
+    this.unfoldBias = new Float64Array(n);
+    for (let i = 1; i < n; i++) {
+      if (this.isCrease[i] !== 1) continue;
+      const rel = wrapAngle(this.base[i]! - this.base[i - 1]!);
+      if (Math.abs(rel) > 2.4) {
+        // Hairpin return fold (q=5): open gently (~38%) so tail lifts clear above the bed
+        this.unfoldBias[i] = -rel * 0.38;
+      } else if (Math.abs(rel) > 1.2) {
+        // Stack knee fold (q=4): open ~42% upward/forward
+        this.unfoldBias[i] = -rel * 0.42;
+      } else if (Math.abs(rel) > 0.18) {
+        // Slightly relax upper hanging zigzag creases
+        this.unfoldBias[i] = -rel * 0.25;
       }
     }
 
@@ -257,6 +305,14 @@ export class PaperChainSolver {
 
   get breezeEnabled(): boolean {
     return this._breezeEnabled;
+  }
+
+  get isUnfolded(): boolean {
+    return this._unfolded;
+  }
+
+  get unfoldLevel(): number {
+    return this._unfoldLevel;
   }
 
   get paperWeightGsm(): number {
@@ -362,6 +418,12 @@ export class PaperChainSolver {
     }
   }
 
+  setUnfolded(enabled: boolean): void {
+    if (this._unfolded === enabled) return;
+    this._unfolded = enabled;
+    this.wake();
+  }
+
   wake(): void {
     this._isSleeping = false;
     this._settleTimer = 0;
@@ -378,6 +440,8 @@ export class PaperChainSolver {
     this.cornerLift = 0;
     this.cornerVel = 0;
     this.grip = null;
+    this._unfolded = false;
+    this._unfoldLevel = 0;
     this._settleTimer = 0;
     this._accumulator = 0;
     this._isSleeping = !this._breezeEnabled;
@@ -676,27 +740,34 @@ export class PaperChainSolver {
       }
     }
 
+    const selfCaptureBandM = 0.014;
     for (const pair of this.selfPairs) {
-      const { pts, edges, sign } = pair;
+      const { pts, edges, normalOrient } = pair;
       for (const item of pts) {
         for (let j = 1; j < edges.length; j++) {
           const ea = edges[j - 1]!;
           const eb = edges[j]!;
-          const dy = eb.y - ea.y;
           if (
             Math.abs(item.q - ea.q) < contact.minPairDeltaQ ||
-            Math.abs(dy) < 1e-7
+            Math.abs(item.q - eb.q) < contact.minPairDeltaQ
           ) {
             continue;
           }
-          const f = (item.y - ea.y) / dy;
-          if (f < 0 || f > 1) continue;
-          const dz = eb.z - ea.z;
-          const sl = dz / dy;
-          const nz = 1 / Math.sqrt(1 + sl * sl);
-          const ny = -sl * nz;
-          const gap =
-            sign * (item.z - (ea.z + f * dz)) * nz - contact.selfClearanceM;
+          const sdy = eb.y - ea.y;
+          const sdz = eb.z - ea.z;
+          const len2 = sdy * sdy + sdz * sdz;
+          if (len2 < 1e-14) continue;
+          const f = ((item.y - ea.y) * sdy + (item.z - ea.z) * sdz) / len2;
+          if (f <= 0 || f >= 1) continue;
+          const segLen = Math.sqrt(len2);
+          const ny = normalOrient * (-sdz / segLen);
+          const nz = normalOrient * (sdy / segLen);
+          const py = ea.y + f * sdy;
+          const pz = ea.z + f * sdz;
+          const signedDist = (item.y - py) * ny + (item.z - pz) * nz;
+          // Ignore points far on the back side when panels are unfolded wide apart
+          if (signedDist < -selfCaptureBandM) continue;
+          const gap = signedDist - contact.selfClearanceM;
           if (gap < worst) {
             worst = gap;
             found = {
@@ -705,8 +776,8 @@ export class PaperChainSolver {
               b: ea,
               c: eb,
               f,
-              ny: sign * ny,
-              nz: sign * nz,
+              ny,
+              nz,
             };
           }
         }
@@ -931,10 +1002,20 @@ export class PaperChainSolver {
       }
     }
 
+    // Smoothly ramp unfold state when toggled
+    const targetUnfold = this._unfolded ? 1 : 0;
+    if (Math.abs(targetUnfold - this._unfoldLevel) > 1e-5) {
+      const rate = 1 - Math.exp(-h * 4.5);
+      this._unfoldLevel += (targetUnfold - this._unfoldLevel) * rate;
+    } else {
+      this._unfoldLevel = targetUnfold;
+    }
+
     // Discrete Shells dihedral hinge implicit stiffness & damping
     for (let i = 0; i < n; i++) {
       const prev = i - 1;
-      const d = this.ang[i]! - (prev >= 0 ? this.ang[prev]! : 0);
+      const restShift = this._unfoldLevel * this.unfoldBias[i]!;
+      const d = this.ang[i]! - (prev >= 0 ? this.ang[prev]! : 0) - restShift;
       const ki = this.k[i]!;
       const c = h * this.damping[i]! + h * h * ki;
       A[i * n + i] = A[i * n + i]! + c;
@@ -944,6 +1025,31 @@ export class PaperChainSolver {
         A[prev * n + i] = A[prev * n + i]! - c;
         A[i * n + prev] = A[i * n + prev]! - c;
         b[prev] = b[prev]! + h * ki * d;
+      }
+    }
+
+    // Gentle compliant lift assist while unfolded so lower panels float clearly above the stack
+    if (this._unfoldLevel > 1e-4 && this.config.boundaryMode !== "clamped-pinned") {
+      const qLift = Math.min(this.nodesQ[n]!, 4.75);
+      const [gi, gt] = this.locate(qLift);
+      const pLift = this.sample(qLift);
+      this.derivatives(gi, gt);
+      const liftY = this.restY[gi]! - 0.065 * this._unfoldLevel;
+      const liftZ = this.restZ[gi]! + 0.105 * this._unfoldLevel;
+      const kLift = 4.2 * this._unfoldLevel;
+      const dLift = 0.075 * this._unfoldLevel;
+      const maxLiftF = 0.22 * this._unfoldLevel;
+      const fy = clamp((liftY - pLift[0]) * kLift, -maxLiftF, maxLiftF);
+      const fz = clamp((liftZ - pLift[1]) * kLift, -maxLiftF, maxLiftF);
+      const liftTan = h * dLift + h * h * kLift;
+      for (let j = 0; j < n; j++) {
+        b[j] = b[j]! + h * (this.jy[j]! * fy + this.jz[j]! * fz);
+        const rowJ = j * n;
+        for (let kk = 0; kk < n; kk++) {
+          A[rowJ + kk] =
+            A[rowJ + kk]! +
+            liftTan * (this.jy[j]! * this.jy[kk]! + this.jz[j]! * this.jz[kk]!);
+        }
       }
     }
 
@@ -1093,7 +1199,9 @@ export class PaperChainSolver {
       if (d > maxPosDrift) maxPosDrift = d;
     }
 
+    const unfoldSettled = Math.abs(targetUnfold - this._unfoldLevel) <= 1e-4;
     const quiet =
+      unfoldSettled &&
       maxAngVel <= sleep.angularVelEps &&
       maxAngAccel <= sleep.angularVelEps * 25 &&
       Math.abs(this.spin) <= sleep.twistVelEps &&
